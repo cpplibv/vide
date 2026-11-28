@@ -68,8 +68,6 @@ struct TestType0 {
 		ar.nvp("b", b);
 		ar.nvp("c", c);
 		ar.nvp("d", d);
-		ar.nvp("nullptr", nullptr);
-		ar(nullptr);
 		ar(vecA);
 		ar.nvp("vecB", vecB);
 		ar(helloA);

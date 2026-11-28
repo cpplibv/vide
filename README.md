@@ -217,8 +217,8 @@ struct vide::serializer<Ring<T>> {
 };
 ```
 
-- `ar.size_tag(n)` comes before the elements. Binary archives store it; JSON and XML write an array instead
-  and count its children on load, so hand edited data stays loadable. A size beyond `VIDE_SIZE_TYPE` throws
+- `ar.size_tag(n)` comes before the elements. Binary archives store it; JSON and XML store none and count the
+  children of the node on load, so hand edited data stays loadable. A size beyond `VIDE_SIZE_TYPE` throws
 - The loaded size comes from the input, so it is not trusted: `ar.template safe_to_reserve<T>(size)` is how
   many elements to reserve up front. It draws on one budget per archive, `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER`
   times the input size; past it the container grows one loaded element at a time
@@ -268,6 +268,42 @@ Deferred values are stored without a name, in the order they were deferred; save
 | `vide/archives/proxy_archive.hpp` | `ProxyArchive<CRTP, Ar>` | Base for [proxy archives](#proxy-archives) |
 
 Text archives complete their output on destruction, so keep them in a scope.
+
+### Text archives
+
+- Every value is a node: named after `ar.nvp()`, `value0`, `value1`, ... in its parent when unnamed. A minimal
+  type is a bare value, a container (`ar.size_tag()`) a JSON array or an XML element with `size="dynamic"`
+- Loading looks named values up in their node, so they may load in another order than they were saved or be
+  skipped; an unnamed load takes the value after the previous one. Containers load as many elements as their
+  node has children
+- Floating point values are written in the shortest form that loads back exactly, `long double` included (a
+  string in JSON). Numbers are formatted and parsed independently of the locale
+- `char` strings are text; other character types are numbers, so `std::wstring` and `std::u16string` are arrays
+- Input archives parse the whole stream from its current position up front; it does not have to be seekable
+- Malformed input, a value of the wrong type and an integer out of the range of its type throw `vide::Exception`
+- XML cannot store the NUL character: saving a string that holds one throws. `char` `'\0'` is an empty element
+- XML element names have no escaping, so `ar.nvp()` names have to be valid XML names: `"two words"` or `"1st"`
+  throw on save
+
+Options are aggregates, give the ones to change:
+
+```cpp
+vide::JSONOutputArchive json(os, {.indent_length = 2});
+vide::XMLOutputArchive xml(os, {.indent = false, .type_attributes = true});
+```
+
+| `JSONOutputArchive::Options` | Default | |
+|---|---|---|
+| `max_decimal_places` | all | Digits after the decimal point of floating point values, cut off beyond |
+| `indent_char` | `' '` | `' '`, `'\t'`, `'\n'` or `'\r'` |
+| `indent_length` | `4` | Indent characters per level; `0` still puts every value on its own line |
+
+| `XMLOutputArchive::Options` | Default | |
+|---|---|---|
+| `precision` | `0` | Significant digits of floating point values; `0` is the shortest exact form |
+| `indent` | `true` | Indent the elements |
+| `type_attributes` | `false` | A `type` attribute naming the C++ type of each object and string |
+| `size_attributes` | `true` | The `size="dynamic"` attribute of containers |
 
 ### Binary archives
 
@@ -543,6 +579,12 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
   Data saved big endian by 3.x loads after skipping its first byte (`stream.ignore(1)`), unless it holds C arrays;
   other data has to be re-saved
 - `saveBinary(data, bytes)` and `loadBinary(data, bytes)` of the binary archives become `ar.binary_data(data, size)`
+- JSON and XML options are aggregates: `JSONOutputArchive::Options(2, IndentChar::space, 2)` becomes
+  `{.max_decimal_places = 2, .indent_length = 2}`, `Options::NoIndent()` becomes `{.indent_length = 0}`,
+  `XMLOutputArchive::Options().indent(false).outputType(true)` becomes `{.indent = false, .type_attributes = true}`.
+  XML `precision` now defaults to `0`, the shortest exact form; `sizeAttributes` is `size_attributes`
+- `saveBinaryValue` and `loadBinaryValue` of the text archives are gone; store binary data as a string of your
+  own encoding. Data they wrote is a base64 string, `vide/external/base64.hpp` decodes it
 - Custom binary input archives rename `maximumBinaryReadSize()` to `unread_bytes()`
 
 ## Roadmap
@@ -582,6 +624,12 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Remove the `Options` of the portable binary archives
 - Breaking: Remove `saveBinary` and `loadBinary` from the binary archives; `ar.binary_data(data, size)` replaces them
 - Breaking: Rename `maximumBinaryReadSize()` of the binary input archives to `unread_bytes()`
+- Breaking: The options of `JSONOutputArchive` and `XMLOutputArchive` are aggregates for designated initializers; `JSONOutputArchive::Options::NoIndent()`, `IndentChar` and the XML option setters are removed
+- Breaking: XML writes floating point values in their shortest exact form instead of 17 significant digits, which changes its data; the data of earlier versions still loads
+- Breaking: Remove `saveBinaryValue` and `loadBinaryValue` from the JSON and XML archives
+- Breaking: Remove `std::nullptr_t` support from the JSON and XML archives, no other archive had it
+- Breaking: XML archives throw on saving a name that is not a valid XML name (`"1st"`, `"two words"`) instead of writing an invalid document; a name with whitespace did not even load back
+- Breaking: Text archive internals (`saveValue`, `loadValue`, `writeName`, `makeArray`, `loadSize`, `getNodeName`, ...) are private; custom proxies and archives use the archive API
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations
@@ -598,6 +646,19 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Fix: Saving a container with more elements than `VIDE_SIZE_TYPE` holds throws instead of storing a truncated size
 - Fix: Possible hash collision between registered class versions
 - Fix: `long long` and `unsigned long long` JSON deserialization on Linux
+- Fix: The XML input archive crashed on input with fewer elements than the loaded types expect; it throws instead
+- Fix: Text archives silently truncated an integer outside the range of its type (`300` loaded into an `std::int8_t` as `44`); it throws instead
+- Fix: The XML input archive accepted trailing characters after a number (`12abc` as `12`) and loaded an invalid bool as `false`; both throw
+- Fix: JSON reports parse errors with their offset; malformed input and values of the wrong type threw RapidJSON assertion failures or were not detected
+- Fix: JSON strings with a NUL character loaded cut at it; XML throws on saving them instead of cutting them
+- Fix: XML stored `long double` with double precision
+- Fix: XML number formatting depended on the global locale
+- Fix: `std::wstring`, `std::u16string`, `std::u32string`, `wchar_t`, `char8_t`, `char16_t` and `char32_t` did not compile with the XML archives, wide strings neither with JSON
+- Fix: An empty JSON output archive wrote nothing instead of `{}`
+- Fix: In JSON the name given to an array element landed on the next unnamed value after the array
+- Improve: An XML output archive left by an exception writes nothing instead of an incomplete document that loads
+- Improve: The JSON input archive reads from unseekable streams, and parses iteratively, so deeply nested input cannot overflow the stack
+- Improve: Text archives write through the stream buffer, without a sentry per character; a failed JSON write throws
 - Fix: Linux build
 - Fix: Proxy archives preferring their forwarding `process_as` over a derived proxy's overload for a const type
 - Fix: `types/std_queue.hpp` missing the serializer of `std::priority_queue`'s default container

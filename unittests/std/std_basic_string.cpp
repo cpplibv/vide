@@ -28,8 +28,8 @@ TEST_CASE_TEMPLATE("std::basic_string", Ar, VIDE_ALL_ARCHIVES) {
 	}
 }
 
-// Text archives store char strings only
-TEST_CASE_TEMPLATE("std::basic_string of wide and unicode characters", Ar, VIDE_ALL_BINARY_ARCHIVES) {
+// Text archives store them as arrays of numbers: only char strings are text
+TEST_CASE_TEMPLATE("std::basic_string of wide and unicode characters", Ar, VIDE_ALL_ARCHIVES) {
 	auto gen = test_rng();
 	check_roundtrip<Ar>(random_basic_string<wchar_t>(gen));
 	check_roundtrip<Ar>(random_basic_string<char16_t>(gen));

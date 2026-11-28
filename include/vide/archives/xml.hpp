@@ -1,793 +1,370 @@
-/*! \file xml.hpp
-    \brief XML input and output archives */
-/*
-  Copyright (c) 2013-2022, Randolph Voorhies, Shane Grant
-  All rights reserved.
+#pragma once
 
-  Redistribution and use in source and binary forms, with or without
-  modification, are permitted provided that the following conditions are met:
-      * Redistributions of source code must retain the above copyright
-        notice, this list of conditions and the following disclaimer.
-      * Redistributions in binary form must reproduce the above copyright
-        notice, this list of conditions and the following disclaimer in the
-        documentation and/or other materials provided with the distribution.
-      * Neither the name of the copyright holder nor the
-        names of its contributors may be used to endorse or promote products
-        derived from this software without specific prior written permission.
-
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
-#ifndef VIDE_ARCHIVES_XML_HPP_
-#define VIDE_ARCHIVES_XML_HPP_
-
-#include <vide/access.hpp>
 #include <vide/concept.hpp>
+#include <vide/details/text_value.hpp>
+#include <vide/details/util.hpp>
+#include <vide/exception.hpp>
 #include <vide/macros.hpp>
+#include <vide/size_tag.hpp>
 #include <vide/vide.hpp>
 
 #include <vide/external/rapidxml/rapidxml.hpp>
 #include <vide/external/rapidxml/rapidxml_print.hpp>
-#include <vide/external/base64.hpp>
 
-#include <sstream>
-#include <stack>
-#include <vector>
-#include <limits>
-#include <string>
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
-#include <cmath>
+#include <istream>
+#include <iterator>
+#include <ostream>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
+#include <typeinfo>
+#include <utility>
+#include <vector>
 
 
-namespace vide {
-namespace xml_detail {
+namespace vide::detail { // -----------------------------------------------------------------------
 
-//! The name given to the root node in a vide xml archive
-static const char* VIDE_XML_STRING = VIDE_XML_ROOT_TAG_NAME;
-
-//! Returns true if the character is whitespace
-inline bool isWhitespace(char c) {
+/// Whitespace the parser trims from the ends of element text, unless the element has xml:space="preserve"
+[[nodiscard]] constexpr bool is_xml_whitespace(char c) {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
+
+/// True for a valid XML element name: "two words" and "1st" are not. Bytes past ASCII pass unchecked, the
+/// parts of UTF-8 encoded letters
+[[nodiscard]] constexpr bool is_xml_name(std::string_view name) {
+	const auto starts = [](unsigned char c) {
+		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == ':' || c >= 0x80;
+	};
+	const auto continues = [&](unsigned char c) {
+		return starts(c) || (c >= '0' && c <= '9') || c == '-' || c == '.';
+	};
+	return !name.empty() && starts(static_cast<unsigned char>(name.front())) &&
+			std::ranges::all_of(name.substr(1), [&](char c) { return continues(static_cast<unsigned char>(c)); });
 }
 
-// =================================================================================================
+[[nodiscard]] inline std::string_view xml_name(const rapidxml::xml_node<>& node) {
+	return {node.name(), node.name_size()};
+}
 
-//! An output archive designed to save data to XML
-/*! This archive uses RapidXML to build an in memory XML tree of the
-	data it serializes before outputting it to its stream upon destruction.
-	This archive should be used in an RAII fashion, letting
-	the automatic destruction of the object cause the flush to its stream.
+/// Up to the terminator on purpose: value_size() is stale after entity expansion under xml:space="preserve"
+[[nodiscard]] inline std::string_view xml_text(const rapidxml::xml_node<>& node) {
+	return node.value();
+}
 
-	XML archives provides a human readable output but at decreased
-	performance (both in time and space) compared to binary archives.
+} // namespace vide::detail ------------------------------------------------------------------------
 
-	XML benefits greatly from name-value pairs, which if present, will
-	name the nodes in the output.  If these are not present, each level
-	of the output tree will be given an automatically generated delimited name.
+namespace vide { // --------------------------------------------------------------------------------
 
-	The precision of the output archive controls the number of decimals output
-	for floating point numbers and should be sufficiently large (i.e. at least 20)
-	if there is a desire to have binary equality between the numbers output and
-	those read in.  In general you should expect a loss of precision when going
-	from floating point to text and back.
-
-	XML archives can optionally print the type of everything they serialize, which
-	adds an attribute to each node.
-
-	XML archives do not output the size information for any dynamically sized structure
-	and instead infer it from the number of children for a node.  This means that data
-	can be hand edited for dynamic sized structures and will still be readable.  The
-	ar.size_tag() of a container adds a size="dynamic" attribute to its node instead,
-	see Options::sizeAttributes.
-	\ingroup Archives */
-class XMLOutputArchive : public OutputArchive<XMLOutputArchive, vide::TextArchive> {
+/// Saves values as an XML document under a VIDE_XML_ROOT_TAG_NAME element. Every value is an element: named
+/// after its name, or "value0", "value1", ... in its parent when unnamed. The document is built in memory and
+/// written on destruction: keep the archive in a scope
+class XMLOutputArchive : public OutputArchive<XMLOutputArchive, TextArchive> {
 public:
-	static constexpr bool inserts_type_attribute = true;
-
-protected:
-	//! A struct that contains metadata about a node
-	struct NodeInfo {
-		rapidxml::xml_node<>* node; //!< A pointer to this node
-		size_t counter;              //!< The counter for naming child nodes
-		const char* name;           //!< The name for the next child node
-
-		explicit NodeInfo(rapidxml::xml_node<>* n = nullptr,
-				const char* nm = nullptr) :
-				node(n),
-				counter(0),
-				name(nm) {}
-
-		//! Gets the name for the next child node created from this node
-		/*! The name will be automatically generated using the counter if
-			a name has not been previously set.  If a name has been previously
-			set, that name will be returned only once */
-		std::string getValueName() {
-			if (name) {
-				auto n = name;
-				name = nullptr;
-				return {n};
-			} else
-				return "value" + std::to_string(counter++) + "\0";
-		}
-	}; // NodeInfo
-
-private:
-	std::ostream& itsStream;        //!< The output stream
-	rapidxml::xml_document<> itsXML; //!< The XML document
-	std::stack<NodeInfo> itsNodes;   //!< A stack of nodes added to the document
-	std::ostringstream itsOS;        //!< Used to format strings internally
-	bool itsOutputType;              //!< Controls whether type information is printed
-	bool itsIndent;                  //!< Controls whether indenting is used
-	bool itsSizeAttributes;          //!< Controls whether lists have a size attribute
-
-public:
-	/*! @name Common Functionality
-		Common use cases for directly interacting with an XMLOutputArchive */
-	//! @{
-
-	//! A class containing various advanced options for the XML archive
-	/*! Options can either be directly passed to the constructor, or chained using the
-		modifier functions for an interface analogous to named parameters */
-	class Options {
-	public:
-		//! Default options
-		static Options Default() { return Options(); }
-
-		//! Specify specific options for the XMLOutputArchive
-		/*! @param precision_ The precision used for floating point numbers
-			@param indent_ Whether to indent each line of XML
-			@param outputType_ Whether to output the type of each serialized object as an attribute
-			@param sizeAttributes_ Whether dynamically sized containers output the size=dynamic attribute */
-		explicit Options(int precision_ = std::numeric_limits<double>::max_digits10,
-				bool indent_ = true,
-				bool outputType_ = false,
-				bool sizeAttributes_ = true) :
-				itsPrecision(precision_),
-				itsIndent(indent_),
-				itsOutputType(outputType_),
-				itsSizeAttributes(sizeAttributes_) {}
-
-		/*! @name Option Modifiers
-			An interface for setting option settings analogous to named parameters.
-
-			@code{cpp}
-			vide::XMLOutputArchive ar( myStream,
-										 vide::XMLOutputArchive::Options()
-										 .indent(true)
-										 .sizeAttributes(false) );
-			@endcode
-			*/
-		//! @{
-
-		//! Sets the precision used for floating point numbers
-		Options& precision(int value) {
-			itsPrecision = value;
-			return *this;
-		}
-
-		//! Whether to indent each line of XML
-		Options& indent(bool enable) {
-			itsIndent = enable;
-			return *this;
-		}
-
-		//! Whether to output the type of each serialized object as an attribute
-		Options& outputType(bool enable) {
-			itsOutputType = enable;
-			return *this;
-		}
-
-		//! Whether dynamically sized containers (e.g. vector) output the size=dynamic attribute
-		Options& sizeAttributes(bool enable) {
-			itsSizeAttributes = enable;
-			return *this;
-		}
-
-		//! @}
-
-	private:
-		friend class XMLOutputArchive;
-
-		int itsPrecision;
-		bool itsIndent;
-		bool itsOutputType;
-		bool itsSizeAttributes;
+	struct Options {
+		/// Significant digits of floating point values; 0 writes the shortest text that loads back exactly
+		int precision = 0;
+		bool indent = true;
+		/// type="..." on every element of an object or a string: its C++ type, as the platform spells it
+		bool type_attributes = false;
+		/// size="dynamic" on the element of a container (ar.size_tag())
+		bool size_attributes = true;
 	};
 
-	//! Construct, outputting to the provided stream upon destruction
-	/*! @param stream  The stream to output to.  Note that XML is only guaranteed to flush
-					   its output to the stream upon destruction.
-		@param options The XML specific options to use.  See the Options struct
-					   for the values of default parameters */
-	explicit XMLOutputArchive(std::ostream& stream, Options const& options = Options::Default()) :
-			itsStream(stream),
-			itsOutputType(options.itsOutputType),
-			itsIndent(options.itsIndent),
-			itsSizeAttributes(options.itsSizeAttributes) {
-		// rapidxml will delete all allocations when xml_document is cleared
-		auto node = itsXML.allocate_node(rapidxml::node_type::node_declaration);
-		node->append_attribute(itsXML.allocate_attribute("version", "1.0"));
-		node->append_attribute(itsXML.allocate_attribute("encoding", "utf-8"));
-		itsXML.append_node(node);
+	static constexpr bool inserts_type_attribute = true;
 
-		// allocate root node
-		auto root = itsXML.allocate_node(rapidxml::node_type::node_element, xml_detail::VIDE_XML_STRING);
-		itsXML.append_node(root);
-		itsNodes.emplace(root);
+private:
+	using Element = rapidxml::xml_node<>;
 
-		// set attributes on the streams
-		itsStream << std::boolalpha;
-		itsStream.precision(options.itsPrecision);
-		itsOS << std::boolalpha;
-		itsOS.precision(options.itsPrecision);
+	/// Element being written
+	struct Node {
+		Element* element;
+		std::uint32_t unnamedCount = 0;
+	};
+
+	std::ostream& stream;
+	Options options;
+	rapidxml::xml_document<> document;
+	/// Name of the next value, nullptr for an unnamed one
+	const char* nextName = nullptr;
+	/// The root first
+	std::vector<Node> nodes;
+
+public:
+	explicit XMLOutputArchive(std::ostream& stream) :
+		XMLOutputArchive(stream, Options{}) {}
+
+	explicit XMLOutputArchive(std::ostream& stream, const Options& options) :
+		stream(stream),
+		options(options) {
+		Element* declaration = document.allocate_node(rapidxml::node_type::node_declaration);
+		declaration->append_attribute(document.allocate_attribute("version", "1.0"));
+		declaration->append_attribute(document.allocate_attribute("encoding", "utf-8"));
+		document.append_node(declaration);
+
+		Element* root = document.allocate_node(rapidxml::node_type::node_element, VIDE_XML_ROOT_TAG_NAME);
+		document.append_node(root);
+		nodes.push_back({root});
 	}
 
-	//! Destructor, flushes the XML
+	/// Writes the document. An exception that left elements open writes nothing: an incomplete document would load
 	~XMLOutputArchive() noexcept {
-		const int flags = itsIndent ? 0x0 : rapidxml::print_no_indenting;
-		rapidxml::print(itsStream, itsXML, flags);
-		itsXML.clear();
-	}
+		if (nodes.size() != 1)
+			return;
 
-	//! Saves some binary data, encoded as a base64 string, with an optional name
-	/*! This can be called directly by users and it will automatically create a child node for
-		the current XML node, populate it with a base64 encoded string, and optionally name
-		it.  The node will be finished after it has been populated.  */
-	void saveBinaryValue(const void* data, size_t size, const char* name = nullptr) {
-		itsNodes.top().name = name;
-
-		startNode();
-
-		auto base64string = base64::encode(reinterpret_cast<const unsigned char*>( data ), size);
-		saveValue(base64string);
-
-		if (itsOutputType)
-			itsNodes.top().node->append_attribute(itsXML.allocate_attribute("type", "vide binary data"));
-
-		finishNode();
-	}
-
-	//! @}
-	/*! @name Internal Functionality
-		Functionality designed for use by those requiring control over the inner mechanisms of
-		the XMLOutputArchive */
-	//! @{
-
-	//! Creates a new node that is a child of the node at the top of the stack
-	/*! Nodes will be given a name that has either been pre-set by a name value pair,
-		or generated based upon a counter unique to the parent node.  If you want to
-		give a node a specific name, use setNextName prior to calling startNode.
-
-		The node will then be pushed onto the node stack. */
-	void startNode() {
-		// generate a name for this new node
-		const auto nameString = itsNodes.top().getValueName();
-
-		// allocate strings for all of the data in the XML object
-		auto namePtr = itsXML.allocate_string(nameString.data(), nameString.length() + 1);
-
-		// insert into the XML
-		auto node = itsXML.allocate_node(rapidxml::node_type::node_element, namePtr, nullptr, nameString.size());
-		itsNodes.top().node->append_node(node);
-		itsNodes.emplace(node);
-	}
-
-	//! Designates the most recently added node as finished
-	void finishNode() {
-		itsNodes.pop();
-	}
-
-	//! Sets the name for the next node created with startNode
-	void setNextName(const char* name) {
-		itsNodes.top().name = name;
-	}
-
-	//! Saves some data, encoded as a string, into the current top level node
-	/*! The data will be be named with the most recent name if one exists,
-		otherwise it will be given some default delimited value that depends upon
-		the parent node */
-	template <class T> inline
-	void saveValue(const T& value) {
-		itsOS.clear();
-		itsOS.seekp(0, std::ios::beg);
-		itsOS << value << std::ends;
-
-		auto strValue = itsOS.str();
-
-		// itsOS.str() may contain data from previous calls after the first '\0' that was just inserted
-		// and this data is counted in the length call. We make sure to remove that section so that the
-		// whitespace validation is done properly
-		strValue.resize(std::strlen(strValue.c_str()));
-
-		// If the first or last character is a whitespace, add xml:space attribute
-		const auto len = strValue.length();
-		if (len > 0 && (xml_detail::isWhitespace(strValue[0]) || xml_detail::isWhitespace(strValue[len - 1]))) {
-			itsNodes.top().node->append_attribute(itsXML.allocate_attribute("xml:space", "preserve"));
+		try {
+			const int flags = options.indent ? 0 : rapidxml::print_no_indenting;
+			rapidxml::print(std::ostreambuf_iterator<char>(stream), document, flags);
+		} catch (...) {
+			// A failed write cannot be reported from a destructor
 		}
-
-		// allocate strings for all of the data in the XML object
-		auto dataPtr = itsXML.allocate_string(strValue.c_str(), strValue.length() + 1);
-
-		// insert into the XML
-		itsNodes.top().node->append_node(itsXML.allocate_node(rapidxml::node_type::node_data, nullptr, dataPtr));
 	}
 
-	//! Overload for uint8_t prevents them from being serialized as characters
-	void saveValue(uint8_t const& value) {
-		saveValue(static_cast<uint32_t>( value ));
+public:
+	inline void setNextName(const char* name) {
+		nextName = name;
 	}
 
-	//! Overload for int8_t prevents them from being serialized as characters
-	void saveValue(int8_t const& value) {
-		saveValue(static_cast<int32_t>( value ));
+	/// Opens a child element for the next value
+	void startNode() {
+		Node& parent = nodes.back();
+		const char* const name = std::exchange(nextName, nullptr);
+		const auto unnamed = name == nullptr ? detail::unnamed_name(parent.unnamedCount++) : detail::ShortText<16>{};
+		const std::string_view elementName = name == nullptr ? unnamed.view() : std::string_view(name);
+		// No escaping exists for element names: written as is, the document would not load
+		if (name != nullptr && !detail::is_xml_name(elementName))
+			throw Exception("XML archives cannot name an element \"" + std::string(elementName) + "\", it is not a valid XML name.");
+
+		Element* element = document.allocate_node(rapidxml::node_type::node_element, copy(elementName), nullptr, elementName.size());
+		parent.element->append_node(element);
+		nodes.push_back({element});
 	}
 
-	//! Causes the type to be appended as an attribute to the most recently made node if output type is set to true
-	template <class T> inline
+	inline void finishNode() {
+		nodes.pop_back();
+		nextName = nullptr;
+	}
+
+	/// Adds the type attribute to the element just started, if Options::type_attributes asks for it
+	template <class T>
 	void insertType() {
-		if (!itsOutputType)
+		if (!options.type_attributes)
 			return;
 
 		// The demangler's spelling on purpose: it is stored in the data, type_name<T> would change it
-		const auto nameString = util::demangle(typeid(T).name());
-
-		// allocate strings for all of the data in the XML object
-		auto namePtr = itsXML.allocate_string(nameString.data(), nameString.length() + 1);
-
-		itsNodes.top().node->append_attribute(itsXML.allocate_attribute("type", namePtr));
+		const auto name = util::demangle(typeid(T).name());
+		nodes.back().element->append_attribute(document.allocate_attribute("type", copy(name)));
 	}
 
-	//! Appends an attribute to the current top level node
-	void appendAttribute(const char* name, const char* value) {
-		auto namePtr = itsXML.allocate_string(name);
-		auto valuePtr = itsXML.allocate_string(value);
-		itsNodes.top().node->append_attribute(itsXML.allocate_attribute(namePtr, valuePtr));
+private:
+	/// Null terminated copy in the memory pool of the document, which outlives every node that points to it
+	[[nodiscard]] char* copy(std::string_view text) {
+		char* const result = document.allocate_string(nullptr, text.size() + 1);
+		std::memcpy(result, text.data(), text.size());
+		result[text.size()] = '\0';
+		return result;
 	}
 
-	bool hasSizeAttributes() const { return itsSizeAttributes; }
+	void writeText(std::string_view text) {
+		Element* element = nodes.back().element;
+		if (!text.empty() && (detail::is_xml_whitespace(text.front()) || detail::is_xml_whitespace(text.back())))
+			element->append_attribute(document.allocate_attribute("xml:space", "preserve"));
+		element->append_node(document.allocate_node(rapidxml::node_type::node_data, nullptr, copy(text), 0, text.size()));
+	}
 
-	//! @}
+	template <class T>
+	void writeValue(T value) {
+		if constexpr (std::is_same_v<T, bool>) {
+			writeText(value ? "true" : "false");
+		} else if constexpr (std::is_same_v<T, char>) {
+			// '\0' leaves the element empty: XML has no NUL character
+			writeText(value == '\0' ? std::string_view() : std::string_view(&value, 1));
+		} else {
+			// Other character types are numbers: signed char and std::int8_t too
+			writeText(detail::to_text(value, options.precision).view());
+		}
+	}
 
-	// --- process_as remapping ------------------------------------------------------------------------
 public:
 	using OutputArchive::process_as;
-	template <class As, class T>
-	inline void process_as(As&, const SizeTag<T>&) {
-		if (hasSizeAttributes())
-			appendAttribute("size", "dynamic");
-	}
 
-	template <class As>
-	inline void process_as(As&, const std::nullptr_t&) {
-		// Noop
+	// No stored size: loading counts the children of the element
+	template <class As, class Size>
+	inline void process_as(As&, const SizeTag<Size>&) {
+		if (options.size_attributes)
+			nodes.back().element->append_attribute(document.allocate_attribute("size", "dynamic"));
 	}
 
 	template <class As, arithmetic T>
-	inline void process_as(As&, const T& t) {
+	inline void process_as(As&, const T& value) {
 		startNode();
-		saveValue(t);
+		writeValue(value);
 		finishNode();
 	}
 
-	template <class As, class CharT, class Traits, class Alloc>
-	inline void process_as(As&, const std::basic_string<CharT, Traits, Alloc>& str) {
-		using T = std::basic_string<CharT, Traits, Alloc>;
+	// Other character types are containers of numbers: wchar_t has no encoding to convert from
+	template <class As, class Traits, class Alloc>
+	inline void process_as(As&, const std::basic_string<char, Traits, Alloc>& value) {
+		if (value.find('\0') != std::basic_string<char, Traits, Alloc>::npos)
+			throw Exception("XML archives cannot store a string with a NUL character.");
 
 		startNode();
-		insertType<T>();
-		saveValue(str);
+		insertType<std::basic_string<char, Traits, Alloc>>();
+		writeText(value);
 		finishNode();
 	}
-
-
-}; // XMLOutputArchive
-
-// =================================================================================================
-
-//! An output archive designed to load data from XML
-/*! This archive uses RapidXML to build an in memory XML tree of the
-	data in the stream it is given before loading any types serialized.
-
-	As with the output XML archive, the preferred way to use this archive is in
-	an RAII fashion, ensuring its destruction after all data has been read.
-
-	Input XML should have been produced by the XMLOutputArchive.  Data can
-	only be added to dynamically sized containers - the input archive will
-	determine their size by looking at the number of child nodes.  Data that
-	did not originate from an XMLOutputArchive is not officially supported,
-	but may be possible to use if properly formatted.
-
-	The XMLInputArchive does not require that nodes are loaded in the same
-	order they were saved by XMLOutputArchive.  Using names given with ar.nvp(),
-	it is possible to load in an out of order fashion or otherwise skip/select
-	specific nodes to load.
-
-	The default behavior of the input archive is to read sequentially starting
-	with the first node and exploring its children.  When a given NVP does
-	not match the read in name for a node, the archive will search for that
-	node at the current level and load it if it exists.  After loading an out of
-	order node, the archive will then proceed back to loading sequentially from
-	its new position.
-
-	Consider this simple example where loading of some data is skipped:
-
-	@code{cpp}
-	// The input holds value1 to value4 saved in order at the top level node
-	ar.nvp("value1", value1); // Loads in the order of the input
-	ar.nvp("value3", value3); // Not the next node: searched for on the current level, value2 is skipped
-	ar(value4);               // Unnamed: loading resumes after value3
-	@endcode
-
-	\ingroup Archives */
-class XMLInputArchive : public InputArchive<XMLInputArchive, vide::TextArchive> {
-private:
-	//! A struct that contains metadata about a node
-	/*! Keeps track of some top level node, its number of
-		remaining children, and the current active child node */
-	struct NodeInfo {
-		rapidxml::xml_node<>* node;  //!< A pointer to this node
-		rapidxml::xml_node<>* child; //!< A pointer to its current child
-		size_t size;                  //!< The remaining number of children for this node
-		const char* name;            //!< The NVP name for next child node
-
-		explicit NodeInfo(rapidxml::xml_node<>* n = nullptr) :
-				node(n),
-				child(n->first_node()),
-				size(XMLInputArchive::getNumChildren(n)),
-				name(nullptr) {}
-
-		//! Advances to the next sibling node of the child
-		/*! If this is the last sibling child will be null after calling */
-		void advance() {
-			if (size > 0) {
-				--size;
-				child = child->next_sibling();
-			}
-		}
-
-		//! Searches for a child with the given name in this node
-		/*! @param searchName The name to search for (must be null terminated)
-			@return The node if found, nullptr otherwise */
-		rapidxml::xml_node<>* search(const char* searchName) {
-			if (searchName) {
-				size_t new_size = XMLInputArchive::getNumChildren(node);
-				const size_t name_size = rapidxml::internal::measure(searchName);
-
-				for (auto new_child = node->first_node(); new_child != nullptr; new_child = new_child->next_sibling()) {
-					if (rapidxml::internal::compare(new_child->name(), new_child->name_size(), searchName, name_size, true)) {
-						size = new_size;
-						child = new_child;
-
-						return new_child;
-					}
-					--new_size;
-				}
-			}
-
-			return nullptr;
-		}
-
-		//! Returns the actual name of the next child node, if it exists
-		const char* getChildName() const {
-			return child ? child->name() : nullptr;
-		}
-	}; // NodeInfo
-
-private:
-	std::vector<char> itsData;       //!< The raw data loaded
-	rapidxml::xml_document<> itsXML; //!< The XML document
-	std::stack<NodeInfo> itsNodes;   //!< A stack of nodes read from the document
-
-public:
-	/*! @name Common Functionality
-		Common use cases for directly interacting with an XMLInputArchive */
-	//! @{
-
-	//! Construct, reading in from the provided stream
-	/*! Reads in an entire XML document from some stream and parses it as soon
-		as serialization starts
-
-		@param stream The stream to read from.  Can be a stringstream or a file. */
-	explicit XMLInputArchive(std::istream& stream) :
-			itsData(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()) {
-		reserveMemoryBudget = itsData.size() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
-
-		try {
-			itsData.push_back('\0'); // rapidxml will do terrible things without the data being null terminated
-			itsXML.parse<rapidxml::parse_trim_whitespace | rapidxml::parse_no_data_nodes | rapidxml::parse_declaration_node>(reinterpret_cast<char*>( itsData.data()));
-		}
-		catch (rapidxml::parse_error const&) {
-			//std::cerr << "-----Original-----" << std::endl;
-			//stream.seekg(0);
-			//std::cout << std::string( std::istreambuf_iterator<char>( stream ), std::istreambuf_iterator<char>() ) << std::endl;
-
-			//std::cerr << "-----Error-----" << std::endl;
-			//std::cerr << e.what() << std::endl;
-			//std::cerr << e.where<char>() << std::endl;
-			throw Exception("XML Parsing failed - likely due to invalid characters or invalid naming");
-		}
-
-		// Parse the root
-		auto root = itsXML.first_node(xml_detail::VIDE_XML_STRING);
-		if (root == nullptr)
-			throw Exception("Could not detect vide root node - likely due to empty or invalid input");
-		else
-			itsNodes.emplace(root);
-	}
-
-	~XMLInputArchive() noexcept = default;
-
-	//! Loads some binary data, encoded as a base64 string, optionally specified by some name
-	/*! This will automatically start and finish a node to load the data, and can be called directly by
-		users.
-
-		Note that this follows the same ordering rules specified in the class description in regards
-		to loading in/out of order */
-	void loadBinaryValue(void* data, size_t size, const char* name = nullptr) {
-		setNextName(name);
-		startNode();
-
-		std::string encoded;
-		loadValue(encoded);
-
-		auto decoded = base64::decode(encoded);
-
-		if (size != decoded.size())
-			throw Exception("Decoded binary data size does not match specified size");
-
-		std::memcpy(data, decoded.data(), decoded.size());
-
-		finishNode();
-	}
-
-	//! @}
-	/*! @name Internal Functionality
-		Functionality designed for use by those requiring control over the inner mechanisms of
-		the XMLInputArchive */
-	//! @{
-
-	//! Prepares to start reading the next node
-	/*! This places the next node to be parsed onto the nodes stack.
-
-		By default our strategy is to start with the document root node and then
-		recursively iterate through all children in the order they show up in the document.
-		We don't need to know NVPs do to this; we'll just blindly load in the order things appear in.
-
-		We check to see if the specified NVP matches what the next automatically loaded node is.  If they
-		match, we just continue as normal, going in order.  If they don't match, we attempt to find a node
-		named after the NVP that is being loaded.  If that NVP does not exist, we throw an exception. */
-	void startNode() {
-		auto next = itsNodes.top().child; // By default we would move to the next child node
-		auto const expectedName = itsNodes.top().name; // this is the expected name from the NVP, if provided
-
-		// If we were given an NVP name, look for it in the current level of the document.
-		//    We only need to do this if either we have exhausted the siblings of the current level or
-		//    the NVP name does not match the name of the node we would normally read next
-		if (expectedName && (next == nullptr || std::strcmp(next->name(), expectedName) != 0)) {
-			next = itsNodes.top().search(expectedName);
-
-			if (next == nullptr)
-				throw Exception("XML Parsing failed - requested NVP (" + std::string(expectedName) + ") not found");
-		}
-
-		itsNodes.emplace(next);
-	}
-
-	//! Finishes reading the current node
-	void finishNode() {
-		// remove current
-		itsNodes.pop();
-
-		// advance parent
-		itsNodes.top().advance();
-
-		// Reset name
-		itsNodes.top().name = nullptr;
-	}
-
-	//! Retrieves the current node name
-	//! will return @c nullptr if the node does not have a name
-	const char* getNodeName() const {
-		return itsNodes.top().getChildName();
-	}
-
-	//! Sets the name for the next node created with startNode
-	void setNextName(const char* name) {
-		itsNodes.top().name = name;
-	}
-
-	//! Loads a bool from the current top node
-	void loadValue(bool& value) {
-		std::istringstream is(itsNodes.top().node->value());
-		is.setf(std::ios::boolalpha);
-		is >> value;
-	}
-
-	//! Loads a char (signed or unsigned) from the current top node
-	template <class T>
-			requires (std::is_integral_v<T> && !std::is_same_v<T, bool> && sizeof(T) == sizeof(char))
-	inline void loadValue(T& value) {
-		value = *reinterpret_cast<T*>( itsNodes.top().node->value());
-	}
-
-	//! Load an int8_t from the current top node (ensures we parse entire number)
-	void loadValue(int8_t& value) {
-		int32_t val;
-		loadValue(val);
-		value = static_cast<int8_t>( val );
-	}
-
-	//! Load a uint8_t from the current top node (ensures we parse entire number)
-	void loadValue(uint8_t& value) {
-		uint32_t val;
-		loadValue(val);
-		value = static_cast<uint8_t>( val );
-	}
-
-	//! Loads a type best represented as an unsigned long from the current top node
-	template <class T> requires (
-			std::is_unsigned_v<T> &&
-			!std::is_same_v<T, bool> &&
-			!std::is_same_v<T, char> &&
-			!std::is_same_v<T, unsigned char> &&
-			sizeof(T) < sizeof(long long))
-	inline void loadValue(T& value) {
-		value = static_cast<T>( std::stoul(itsNodes.top().node->value()));
-	}
-
-	//! Loads a type best represented as an unsigned long long from the current top node
-	template <class T> requires (
-			std::is_unsigned_v<T> &&
-			!std::is_same_v<T, bool> &&
-			sizeof(T) >= sizeof(long long))
-	void loadValue(T& value) {
-		value = static_cast<T>( std::stoull(itsNodes.top().node->value()));
-	}
-
-	//! Loads a type best represented as an int from the current top node
-	template <class T> requires (
-			std::is_signed_v<T> &&
-			!std::is_same_v<T, char> &&
-			sizeof(T) <= sizeof(int))
-	inline void loadValue(T& value) {
-		value = static_cast<T>( std::stoi(itsNodes.top().node->value()));
-	}
-
-	//! Loads a type best represented as a long from the current top node
-	template <class T> requires (
-			std::is_signed_v<T> &&
-			(sizeof(T) > sizeof(int)) &&
-			sizeof(T) <= sizeof(long))
-	inline void loadValue(T& value) {
-		value = static_cast<T>( std::stol(itsNodes.top().node->value()));
-	}
-
-	//! Loads a type best represented as a long long from the current top node
-	template <class T> requires (
-			std::is_signed_v<T> &&
-			(sizeof(T) > sizeof(long)) &&
-			sizeof(T) <= sizeof(long long))
-	inline void loadValue(T& value) {
-		value = static_cast<T>( std::stoll(itsNodes.top().node->value()));
-	}
-
-	//! Loads a type best represented as a float from the current top node
-	void loadValue(float& value) {
-		try {
-			value = std::stof(itsNodes.top().node->value());
-		}
-		catch (std::out_of_range const&) {
-			// special case for denormalized values
-			std::istringstream is(itsNodes.top().node->value());
-			is >> value;
-			if (std::fpclassify(value) != FP_SUBNORMAL)
-				throw;
-		}
-	}
-
-	//! Loads a type best represented as a double from the current top node
-	void loadValue(double& value) {
-		try {
-			value = std::stod(itsNodes.top().node->value());
-		}
-		catch (std::out_of_range const&) {
-			// special case for denormalized values
-			std::istringstream is(itsNodes.top().node->value());
-			is >> value;
-			if (std::fpclassify(value) != FP_SUBNORMAL)
-				throw;
-		}
-	}
-
-	//! Loads a type best represented as a long double from the current top node
-	void loadValue(long double& value) {
-		try {
-			value = std::stold(itsNodes.top().node->value());
-		}
-		catch (std::out_of_range const&) {
-			// special case for denormalized values
-			std::istringstream is(itsNodes.top().node->value());
-			is >> value;
-			if (std::fpclassify(value) != FP_SUBNORMAL)
-				throw;
-		}
-	}
-
-	//! Loads a string from the current node from the current top node
-	template <class CharT, class Traits, class Alloc> inline
-	void loadValue(std::basic_string<CharT, Traits, Alloc>& str) {
-		std::basic_istringstream<CharT, Traits> is(itsNodes.top().node->value());
-
-		str.assign(std::istreambuf_iterator<CharT, Traits>(is),
-				std::istreambuf_iterator<CharT, Traits>());
-	}
-
-	//! Loads the size of the current top node
-	template <class T> inline
-	void loadSize(T& value) {
-		value = static_cast<size_type>(getNumChildren(itsNodes.top().node));
-	}
-
-protected:
-	//! Gets the number of children (usually interpreted as size) for the specified node
-	static size_t getNumChildren(rapidxml::xml_node<>* node) {
-		size_t size = 0;
-		node = node->first_node(); // get first child
-
-		while (node != nullptr) {
-			++size;
-			node = node->next_sibling();
-		}
-
-		return size;
-	}
-
-	//! @}
-
-	// --- process_as remapping ------------------------------------------------------------------------
-public:
-	using InputArchive::process_as;
-	template <class As, class T>
-	inline void process_as(As&, SizeTag<T>& t) {
-		loadSize(t.size);
-	}
-
-	template <class As>
-	inline void process_as(As&, std::nullptr_t&) {
-		// Noop
-	}
-
-	template <class As, arithmetic T>
-	inline void process_as(As&, T& t) {
-		startNode();
-		loadValue(t);
-		finishNode();
-	}
-
-	template <class As, class CharT, class Traits, class Alloc>
-	inline void process_as(As&, std::basic_string<CharT, Traits, Alloc>& str) {
-		startNode();
-		loadValue(str);
-		finishNode();
-	}
-
 };
 
-// =================================================================================================
+// -------------------------------------------------------------------------------------------------
 
-} // namespace vide
+/// Loads the data of XMLOutputArchive. Parses all of the stream from its current position up front; the input
+/// size bounds the memory reserved for containers (VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER).
+/// A named load takes the child element of that name from anywhere in its parent, an unnamed one the element
+/// after the previous load, so loading may follow another order than saving:
+///
+///     ar.nvp("value1", value1); // In order
+///     ar.nvp("value3", value3); // Not next: looked up, value2 is skipped
+///     ar(value4);               // Unnamed: continues after value3
+///
+/// A container loads as many elements as it has children, so hand edited data stays loadable. The type and size
+/// attributes are not read
+class XMLInputArchive : public InputArchive<XMLInputArchive, TextArchive> {
+	using Element = rapidxml::xml_node<>;
 
-// register archives for polymorphic support
+	static constexpr int parse_flags = rapidxml::parse_trim_whitespace | rapidxml::parse_no_data_nodes | rapidxml::parse_declaration_node;
+
+	/// Element being read
+	struct Node {
+		Element* element;
+		/// The next child to load, nullptr past the last
+		Element* next;
+	};
+
+	/// Parsed in place: the document points into it
+	std::vector<char> text;
+	rapidxml::xml_document<> document;
+	/// Name of the next value, nullptr for an unnamed one
+	const char* nextName = nullptr;
+	/// The root first
+	std::vector<Node> nodes;
+
+public:
+	explicit XMLInputArchive(std::istream& stream) :
+		text(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()) {
+		reserveMemoryBudget = text.size() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
+		text.push_back('\0'); // rapidxml reads up to the terminator
+
+		try {
+			document.parse<parse_flags>(text.data());
+		} catch (const rapidxml::parse_error& error) {
+			const auto offset = error.where<char>() - text.data();
+			throw Exception("XML parse error at offset " + std::to_string(offset) + ": " + error.what() + ".");
+		}
+
+		Element* root = document.first_node(VIDE_XML_ROOT_TAG_NAME);
+		if (root == nullptr)
+			throw Exception("XML root element <" VIDE_XML_ROOT_TAG_NAME "> not found.");
+		nodes.push_back({root, root->first_node()});
+	}
+
+public:
+	inline void setNextName(const char* name) {
+		nextName = name;
+	}
+
+	/// Enters the next child element
+	inline void startNode() {
+		Element& element = takeNext();
+		nodes.push_back({&element, element.first_node()});
+	}
+
+	inline void finishNode() {
+		nodes.pop_back();
+		nextName = nullptr;
+	}
+
+private:
+	/// The next child of the current element, or the child named nextName
+	Element& takeNext() {
+		Node& node = nodes.back();
+		const char* const name = std::exchange(nextName, nullptr);
+
+		if (name != nullptr && (node.next == nullptr || detail::xml_name(*node.next) != name)) {
+			node.next = node.element->first_node();
+			while (node.next != nullptr && detail::xml_name(*node.next) != name)
+				node.next = node.next->next_sibling();
+
+			if (node.next == nullptr)
+				throw Exception("XML element <" + std::string(detail::xml_name(*node.element)) + "> has no child named <" + name + ">.");
+		}
+
+		if (node.next == nullptr)
+			throw Exception("XML element <" + std::string(detail::xml_name(*node.element)) + "> has no more children to load.");
+
+		Element& next = *node.next;
+		node.next = next.next_sibling();
+		return next;
+	}
+
+	template <class T>
+	static void readValue(const Element& element, T& value) {
+		const auto text = detail::xml_text(element);
+		if constexpr (std::is_same_v<T, bool>) {
+			if (text == "true")
+				value = true;
+			else if (text == "false")
+				value = false;
+			else
+				throwInvalid(element, " is not a bool");
+
+		} else if constexpr (std::is_same_v<T, char>) {
+			if (text.size() > 1)
+				throwInvalid(element, " is not a single char");
+			value = text.empty() ? '\0' : text.front();
+
+		} else {
+			const auto result = detail::from_text(text, value);
+			if (result == std::errc::result_out_of_range)
+				throwInvalid(element, " is out of the range of " + std::string(util::type_name<T>));
+			if (result != std::errc{})
+				throwInvalid(element, " is not a valid " + std::string(util::type_name<T>));
+		}
+	}
+
+	[[noreturn]] VIDE_NOINLINE static void throwInvalid(const Element& element, const std::string& problem) {
+		throw Exception("XML element <" + std::string(detail::xml_name(element)) + "> text " +
+				detail::quoted_excerpt(detail::xml_text(element)) + problem + ".");
+	}
+
+public:
+	using InputArchive::process_as;
+
+	template <class As, class Size>
+	inline void process_as(As&, SizeTag<Size>& tag) {
+		std::size_t count = 0;
+		for (const Element* child = nodes.back().element->first_node(); child != nullptr; child = child->next_sibling())
+			++count;
+		tag.size = detail::checked_size<size_type>(count);
+	}
+
+	template <class As, arithmetic T>
+	inline void process_as(As&, T& value) {
+		readValue(takeNext(), value);
+	}
+
+	template <class As, class Traits, class Alloc>
+	inline void process_as(As&, std::basic_string<char, Traits, Alloc>& value) {
+		const auto text = detail::xml_text(takeNext());
+		value.assign(text.data(), text.size());
+	}
+};
+
+} // namespace vide --------------------------------------------------------------------------------
+
+// Polymorphic support
 VIDE_REGISTER_ARCHIVE(vide::XMLOutputArchive)
 VIDE_REGISTER_ARCHIVE(vide::XMLInputArchive)
-
-#endif // VIDE_ARCHIVES_XML_HPP_

@@ -500,13 +500,11 @@ int main() {
 		int xxx[] = {-1, 95, 3};
 		archive(xxx);
 
-		vide::XMLOutputArchive archive2(std::cout, vide::XMLOutputArchive::Options(std::numeric_limits <double>::max_digits10, true, true));
+		vide::XMLOutputArchive archive2(std::cout, {.type_attributes = true});
 		archive2(xxx);
 
 		std::vector<int> yyy = {1, 2, 3};
 		archive2(yyy);
-
-		archive2.saveBinaryValue(xxx, sizeof(int) * 3);
 	} {
 		std::ofstream os("out.xml");
 		vide::XMLOutputArchive oar(os);
@@ -552,8 +550,7 @@ int main() {
 		oar(vec2);
 
 		int xxx[] = {-1, 95, 3};
-		oar.saveBinaryValue(xxx, sizeof(int) * 3, "xxxbinary");
-		//oar.saveBinaryValue( xxx, sizeof(int)*3 );
+		oar.nvp("xxx", xxx);
 
 		std::unique_ptr <Derived> d1(new Derived(3, 4));
 		std::unique_ptr <Base> d2(new Derived(4, 5));
@@ -630,7 +627,7 @@ int main() {
 		}
 
 		int xxx[3];
-		iar.loadBinaryValue(xxx, sizeof(int) * 3);
+		iar.nvp("xxx", xxx);
 		assert(xxx[0] == -1);
 		assert(xxx[1] == 95);
 		assert(xxx[2] == 3);

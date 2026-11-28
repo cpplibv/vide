@@ -82,6 +82,23 @@ TEST_CASE_TEMPLATE("binary streams", Ar, VIDE_BINARY_ARCHIVES) {
 		CHECK_EQ(ar.unread_bytes(), 0);
 	}
 
+	SUBCASE("archives follow each other in one stream") {
+		std::stringstream ss;
+		{
+			typename Ar::output first(ss);
+			first(value);
+		}
+		{
+			typename Ar::output second(ss);
+			second(std::uint16_t{7});
+		}
+		typename Ar::input first(ss);
+		CHECK_EQ(first.template load<std::uint32_t>(), value);
+		typename Ar::input second(ss);
+		CHECK_EQ(second.unread_bytes(), sizeof(std::uint16_t));
+		CHECK_EQ(second.template load<std::uint16_t>(), 7);
+	}
+
 	SUBCASE("validate_read_size bounds the request by the unread input") {
 		std::istringstream is(data);
 		typename Ar::input ar(is);

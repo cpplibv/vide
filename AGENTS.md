@@ -16,7 +16,7 @@ serialized output are breaking changes.
     types, the primary template forwards to the member shapes (`serialize`, `save`/`load`, `*_minimal`, each optionally
     versioned). No free-function serializers, no ADL lookup
   - `archives/` - `binary`, `portable_binary`, `json`, `xml`, `proxy_archive`; the two binary formats share the stream
-    access of `details/binary_stream.hpp`
+    access of `details/binary_stream.hpp`, the two text formats the number text of `details/text_value.hpp`
   - `types/` - serializers for std (`std_*.hpp`), boost flat containers, smart pointers (`memory.hpp`), polymorphism,
     enums, `reflection.hpp`
   - `details/` - internals: traits, validation, polymorphic registry, helpers

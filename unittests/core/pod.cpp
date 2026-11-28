@@ -66,11 +66,20 @@ TEST_CASE_TEMPLATE("arithmetic types", Ar, VIDE_ALL_ARCHIVES) {
 			check_roundtrip<Ar>(static_cast<char>(c));
 	}
 
-	SUBCASE("long double") { // Text archives store it with double precision
-		for (int i = 0; i < values_per_type; ++i) {
-			const auto value = random_value<long double>(gen);
-			CHECK_EQ(roundtrip<Ar>(value), doctest::Approx(value).epsilon(1e-5));
-		}
+	SUBCASE("long double") {
+		for (int i = 0; i < values_per_type; ++i)
+			check_roundtrip<Ar>(random_value<long double>(gen));
+		check_roundtrip<Ar>(std::numeric_limits<long double>::lowest());
+		check_roundtrip<Ar>(std::numeric_limits<long double>::max());
+		check_roundtrip<Ar>(std::numeric_limits<long double>::denorm_min());
+	}
+
+	SUBCASE("character types") { // Numbers in text archives, except char
+		for_each_type<wchar_t, char8_t, char16_t, char32_t>([&]<typename T> {
+			check_roundtrip<Ar>(std::numeric_limits<T>::lowest());
+			check_roundtrip<Ar>(std::numeric_limits<T>::max());
+			check_roundtrip<Ar>(T{'a'});
+		});
 	}
 }
 

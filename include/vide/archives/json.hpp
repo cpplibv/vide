@@ -1,738 +1,442 @@
-/*! \file json.hpp
-    \brief JSON input and output archives */
-/*
-  Copyright (c) 2013-2022, Randolph Voorhies, Shane Grant
-  All rights reserved.
+#pragma once
 
-  Redistribution and use in source and binary forms, with or without
-  modification, are permitted provided that the following conditions are met:
-      * Redistributions of source code must retain the above copyright
-        notice, this list of conditions and the following disclaimer.
-      * Redistributions in binary form must reproduce the above copyright
-        notice, this list of conditions and the following disclaimer in the
-        documentation and/or other materials provided with the distribution.
-      * Neither the name of the copyright holder nor the
-        names of its contributors may be used to endorse or promote products
-        derived from this software without specific prior written permission.
-
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
-#ifndef VIDE_ARCHIVES_JSON_HPP_
-#define VIDE_ARCHIVES_JSON_HPP_
-
-#include <vide/access.hpp>
 #include <vide/concept.hpp>
+#include <vide/details/text_value.hpp>
+#include <vide/details/util.hpp>
+#include <vide/exception.hpp>
+#include <vide/macros.hpp>
+#include <vide/size_tag.hpp>
 #include <vide/vide.hpp>
 
-
-namespace vide {
-//! An exception thrown when rapidjson fails an internal assertion
-/*! @ingroup Utility */
-struct RapidJSONException : Exception { RapidJSONException(const char* what_) : Exception(what_) {}};
-}
-
-// Inform rapidjson that assert will throw
-#ifndef VIDE_RAPIDJSON_ASSERT_THROWS
-#define VIDE_RAPIDJSON_ASSERT_THROWS
-#endif // VIDE_RAPIDJSON_ASSERT_THROWS
-
-// Override rapidjson assertions to throw exceptions by default
-#ifndef VIDE_RAPIDJSON_ASSERT
-#define VIDE_RAPIDJSON_ASSERT(x) if(!(x)){ \
-  throw ::vide::RapidJSONException("rapidjson internal assertion failure: " #x); }
-#endif // VIDE_RAPIDJSON_ASSERT
-
-// Enable support for parsing of nan, inf, -inf
-#ifndef VIDE_RAPIDJSON_WRITE_DEFAULT_FLAGS
-#define VIDE_RAPIDJSON_WRITE_DEFAULT_FLAGS kWriteNanAndInfFlag
-#endif
-
-// Enable support for parsing of nan, inf, -inf
-#ifndef VIDE_RAPIDJSON_PARSE_DEFAULT_FLAGS
-#define VIDE_RAPIDJSON_PARSE_DEFAULT_FLAGS kParseFullPrecisionFlag | kParseNanAndInfFlag
-#endif
-
-#include <vide/external/rapidjson/prettywriter.h>
-#include <vide/external/rapidjson/ostreamwrapper.h>
-#include <vide/external/rapidjson/istreamwrapper.h>
-#include <vide/external/rapidjson/document.h>
-#include <vide/external/base64.hpp>
-
+#include <cstddef>
+#include <cstdint>
+#include <istream>
+#include <iterator>
 #include <limits>
-#include <sstream>
-#include <stack>
-#include <vector>
+#include <ostream>
+#include <streambuf>
 #include <string>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 
-namespace vide {
+namespace vide { // --------------------------------------------------------------------------------
 
-class JSONOutputArchive;
-
-class JSONInputArchive;
-
-// ######################################################################
-//! An output archive designed to save data to JSON
-/*! This archive uses RapidJSON to build serialize data to JSON.
-
-	JSON archives provides a human readable output but at decreased
-	performance (both in time and space) compared to binary archives.
-
-	JSON archives are only guaranteed to finish flushing their contents
-	upon destruction and should thus be used in an RAII fashion.
-
-	JSON benefits greatly from name-value pairs, which if present, will
-	name the nodes in the output.  If these are not present, each level
-	of the output will be given an automatically generated delimited name.
-
-	The precision of the output archive controls the number of decimals output
-	for floating point numbers and should be sufficiently large (i.e. at least 20)
-	if there is a desire to have binary equality between the numbers output and
-	those read in.  In general you should expect a loss of precision when going
-	from floating point to text and back.
-
-	JSON archives do not output the size information for any dynamically sized structure
-	and instead infer it from the number of children for a node.  This means that data
-	can be hand edited for dynamic sized structures and will still be readable.  The
-	ar.size_tag() of a container turns its node into a JSON array (marked by [] instead
-	of {}), which indicates that the container is variable sized and may be edited.
-
-	\ingroup Archives */
-class JSONOutputArchive : public OutputArchive<JSONOutputArchive, vide::TextArchive> {
-private:
-	enum class NodeType { StartObject, InObject, StartArray, InArray };
-
-	using WriteStream = VIDE_RAPIDJSON_NAMESPACE::OStreamWrapper;
-	using JSONWriter = VIDE_RAPIDJSON_NAMESPACE::PrettyWriter<WriteStream>;
-
-private:
-	WriteStream itsWriteStream;          //!< Rapidjson write stream
-	JSONWriter itsWriter;                //!< Rapidjson writer
-	const char* itsNextName = nullptr;   //!< The next name
-	std::stack<uint32_t> itsNameCounter; //!< Counter for creating unique names for unnamed nodes
-	std::stack<NodeType> itsNodeStack;
-
-public:
-	/*! @name Common Functionality
-		Common use cases for directly interacting with an JSONOutputArchive */
-	//! @{
-
-	//! A class containing various advanced options for the JSON archive
-	class Options {
-	public:
-		//! Default options
-		static Options Default() { return Options(); }
-
-		//! Default options with no indentation
-		static Options NoIndent() { return Options(JSONWriter::kDefaultMaxDecimalPlaces, IndentChar::space, 0); }
-
-		//! The character to use for indenting
-		enum class IndentChar : char {
-			space = ' ',
-			tab = '\t',
-			newline = '\n',
-			carriage_return = '\r'
-		};
-
-		//! Specify specific options for the JSONOutputArchive
-		/*! @param precision The precision used for floating point numbers
-			@param indentChar The type of character to indent with
-			@param indentLength The number of indentChar to use for indentation
-						   (0 corresponds to no indentation) */
-		explicit Options(int precision = JSONWriter::kDefaultMaxDecimalPlaces,
-				IndentChar indentChar = IndentChar::space,
-				unsigned int indentLength = 4) :
-				itsPrecision(precision),
-				itsIndentChar(static_cast<char>(indentChar)),
-				itsIndentLength(indentLength) {}
-
-	private:
-		friend class JSONOutputArchive;
-
-		int itsPrecision;
-		char itsIndentChar;
-		unsigned int itsIndentLength;
-	};
-
-	//! Construct, outputting to the provided stream
-	/*! @param stream The stream to output to.
-		@param options The JSON specific options to use.  See the Options struct
-					   for the values of default parameters */
-	explicit JSONOutputArchive(std::ostream& stream, Options const& options = Options::Default()) :
-			itsWriteStream(stream),
-			itsWriter(itsWriteStream) {
-		itsWriter.SetMaxDecimalPlaces(options.itsPrecision);
-		itsWriter.SetIndent(options.itsIndentChar, options.itsIndentLength);
-		itsNameCounter.push(0);
-		itsNodeStack.push(NodeType::StartObject);
-	}
-
-	//! Destructor, flushes the JSON
-	~JSONOutputArchive() noexcept {
-		if (itsNodeStack.top() == NodeType::InObject)
-			itsWriter.EndObject();
-		else if (itsNodeStack.top() == NodeType::InArray)
-			itsWriter.EndArray();
-	}
-
-	//! Saves some binary data, encoded as a base64 string, with an optional name
-	/*! This will create a new node, optionally named, and insert a value that consists of
-		the data encoded as a base64 string */
-	void saveBinaryValue(const void* data, size_t size, const char* name = nullptr) {
-		setNextName(name);
-		writeName();
-
-		auto base64string = base64::encode(reinterpret_cast<const unsigned char*>( data ), size);
-		saveValue(base64string);
-	};
-
-	//! @}
-	/*! @name Internal Functionality
-		Functionality designed for use by those requiring control over the inner mechanisms of
-		the JSONOutputArchive */
-	//! @{
-
-	//! Starts a new node in the JSON output
-	/*! The node can optionally be given a name by calling setNextName prior
-		to creating the node
-
-		Nodes only need to be started for types that are themselves objects or arrays */
-	void startNode() {
-		writeName();
-		itsNodeStack.push(NodeType::StartObject);
-		itsNameCounter.push(0);
-	}
-
-	//! Designates the most recently added node as finished
-	void finishNode() {
-		// if we ended up serializing an empty object or array, writeName
-		// will never have been called - so start and then immediately end
-		// the object/array.
-		//
-		// We'll also end any object/arrays we happen to be in
-		switch (itsNodeStack.top()) {
-		case NodeType::StartArray:
-			itsWriter.StartArray();
-			[[fallthrough]];
-		case NodeType::InArray:
-			itsWriter.EndArray();
-			break;
-		case NodeType::StartObject:
-			itsWriter.StartObject();
-			[[fallthrough]];
-		case NodeType::InObject:
-			itsWriter.EndObject();
-			break;
-		}
-
-		itsNodeStack.pop();
-		itsNameCounter.pop();
-	}
-
-	//! Sets the name for the next node created with startNode
-	void setNextName(const char* name) {
-		itsNextName = name;
-	}
-
-	//! Saves an intergal type to the current node
-	template <std::integral T>
-	void saveValue(T value) {
-		if constexpr (std::is_same_v<T, bool>) {
-			itsWriter.Bool(value);
-		} else if constexpr (sizeof(T) <= 4) {
-			if constexpr (std::is_signed_v<T>)
-				itsWriter.Int(static_cast<int32_t>(value));
-			else
-				itsWriter.Uint(static_cast<uint32_t>(value));
-		} else {
-			if constexpr (std::is_signed_v<T>)
-				itsWriter.Int64(static_cast<int64_t>(value));
-			else
-				itsWriter.Uint64(static_cast<uint64_t>(value));
-		}
-	}
-
-	//! Saves a float to the current node
-	void saveValue(float value) { itsWriter.Double(static_cast<double>(value)); }
-
-	//! Saves a double to the current node
-	void saveValue(double d) { itsWriter.Double(d); }
-
-	// Save exotic arithmetic as strings to current node
-	void saveValue(long double t) {
-		std::stringstream ss;
-		ss.precision(std::numeric_limits<long double>::max_digits10);
-		ss << t;
-		saveValue(ss.str());
-	}
-
-	//! Saves a string to the current node
-	void saveValue(const std::string& s) { itsWriter.String(s.c_str(), static_cast<VIDE_RAPIDJSON_NAMESPACE::SizeType>( s.size())); }
-
-	//! Saves a const char * to the current node
-	void saveValue(const char* s) { itsWriter.String(s); }
-
-	//! Saves a nullptr to the current node
-	void saveValue(std::nullptr_t) { itsWriter.Null(); }
-
-public:
-// #if defined(_MSC_VER) && _MSC_VER < 1916
-// 	//! MSVC only long overload to current node
-// 	void saveValue( unsigned long lu ){ saveLong( lu ); };
-// #else // _MSC_VER
-//
-// 	//! Serialize a long if it would not be caught otherwise
-// 	template <class T, traits::EnableIf<std::is_same<T, long>::value,
-// 			!std::is_same<T, int>::value,
-// 			!std::is_same<T, std::int64_t>::value> = traits::sfinae> inline
-// 	void saveValue(T t) { saveLong(t); }
-//
-// 	//! Serialize an unsigned long if it would not be caught otherwise
-// 	template <class T, traits::EnableIf<std::is_same<T, unsigned long>::value,
-// 			!std::is_same<T, unsigned>::value,
-// 			!std::is_same<T, std::uint64_t>::value> = traits::sfinae> inline
-// 	void saveValue(T t) { saveLong(t); }
-//
-// #endif // _MSC_VER
-
-	//! Save exotic arithmetic as strings to current node
-	/*! Handles long long (if distinct from other types), unsigned long (if distinct), and long double */
-
-
-	//! Write the name of the upcoming node and prepare object/array state
-	/*! Since writeName is called for every value that is output, regardless of
-		whether it has a name or not, it is the place where we will do a deferred
-		check of our node state and decide whether we are in an array or an object.
-
-		The general workflow of saving to the JSON archive is:
-
-		  1. (optional) Set the name for the next node to be created, usually done by an NVP
-		  2. Start the node
-		  3. (if there is data to save) Write the name of the node (this function)
-		  4. (if there is data to save) Save the data (with saveValue)
-		  5. Finish the node
-		*/
-	void writeName() {
-		NodeType const& nodeType = itsNodeStack.top();
-
-		// Start up either an object or an array, depending on state
-		if (nodeType == NodeType::StartArray) {
-			itsWriter.StartArray();
-			itsNodeStack.top() = NodeType::InArray;
-		} else if (nodeType == NodeType::StartObject) {
-			itsNodeStack.top() = NodeType::InObject;
-			itsWriter.StartObject();
-		}
-
-		// Array types do not output names
-		if (nodeType == NodeType::InArray) return;
-
-		if (itsNextName == nullptr) {
-			std::string name = "value" + std::to_string(itsNameCounter.top()++) + "\0";
-			saveValue(name);
-		} else {
-			saveValue(itsNextName);
-			itsNextName = nullptr;
-		}
-	}
-
-	//! Designates that the current node should be output as an array, not an object
-	void makeArray() {
-		itsNodeStack.top() = NodeType::StartArray;
-	}
-
-	//! @}
-
-public: // --- process_as remapping --------------------------------------------------------------------
-	using OutputArchive::process_as;
-
-	template <class As, class T>
-	inline void process_as(As&, const SizeTag<T>&) {
-		// No stored size: the node becomes an array, its length is the size
-		makeArray();
-	}
-
-	template <class As>
-	inline void process_as(As&, const std::nullptr_t& t) {
-		writeName();
-		saveValue(t);
-	}
-
-	template <class As, arithmetic T>
-	inline void process_as(As&, const T& t) {
-		writeName();
-		saveValue(t);
-	}
-
-	template <class As, class CharT, class Traits, class Alloc>
-	inline void process_as(As&, const std::basic_string<CharT, Traits, Alloc>& str) {
-		writeName();
-		saveValue(str);
-	}
-
-
-}; // JSONOutputArchive
-
-// ######################################################################
-//! An input archive designed to load data from JSON
-/*! This archive uses RapidJSON to read in a JSON archive.
-
-	As with the output JSON archive, the preferred way to use this archive is in
-	an RAII fashion, ensuring its destruction after all data has been read.
-
-	Input JSON should have been produced by the JSONOutputArchive.  Data can
-	only be added to dynamically sized containers (marked by JSON arrays) -
-	the input archive will determine their size by looking at the number of child nodes.
-	Only JSON originating from a JSONOutputArchive is officially supported, but data
-	from other sources may work if properly formatted.
-
-	The JSONInputArchive does not require that nodes are loaded in the same
-	order they were saved by JSONOutputArchive.  Using names given with ar.nvp(),
-	it is possible to load in an out of order fashion or otherwise skip/select
-	specific nodes to load.
-
-	The default behavior of the input archive is to read sequentially starting
-	with the first node and exploring its children.  When a given NVP does
-	not match the read in name for a node, the archive will search for that
-	node at the current level and load it if it exists.  After loading an out of
-	order node, the archive will then proceed back to loading sequentially from
-	its new position.
-
-	Consider this simple example where loading of some data is skipped:
-
-	@code{cpp}
-	// The input holds value1 to value4 saved in order at the top level node
-	ar.nvp("value1", value1); // Loads in the order of the input
-	ar.nvp("value3", value3); // Not the next node: searched for on the current level, value2 is skipped
-	ar(value4);               // Unnamed: loading resumes after value3
-	@endcode
-
-	\ingroup Archives */
-class JSONInputArchive : public InputArchive<JSONInputArchive, vide::TextArchive> {
-private:
-	using ReadStream = VIDE_RAPIDJSON_NAMESPACE::IStreamWrapper;
-	typedef VIDE_RAPIDJSON_NAMESPACE::GenericValue<VIDE_RAPIDJSON_NAMESPACE::UTF8<>> JSONValue;
-	typedef JSONValue::ConstMemberIterator MemberIterator;
-	typedef JSONValue::ConstValueIterator ValueIterator;
-	typedef VIDE_RAPIDJSON_NAMESPACE::Document::GenericValue GenericValue;
-
-private:
-	/*! @name Internal Functionality
-		Functionality designed for use by those requiring control over the inner mechanisms of
-		the JSONInputArchive */
-	//! @{
-
-	//! An internal iterator that handles both array and object types
-	/*! This class is a variant and holds both types of iterators that
-		rapidJSON supports - one for arrays and one for objects. */
-	class Iterator {
-	public:
-		Iterator() : itsIndex(0), itsType(Null_) {}
-
-		Iterator(MemberIterator begin, MemberIterator end) :
-				itsMemberItBegin(begin), itsMemberItEnd(end), itsIndex(0), itsSize(std::distance(begin, end)), itsType(Member) {
-			if (itsSize == 0)
-				itsType = Null_;
-		}
-
-		Iterator(ValueIterator begin, ValueIterator end) :
-				itsValueItBegin(begin), itsIndex(0), itsSize(std::distance(begin, end)), itsType(Value) {
-			if (itsSize == 0)
-				itsType = Null_;
-		}
-
-		//! Advance to the next node
-		Iterator& operator++() {
-			++itsIndex;
-			return *this;
-		}
-
-		//! Get the value of the current node
-		GenericValue const& value() {
-			if (itsIndex >= itsSize)
-				throw vide::Exception("No more objects in input");
-
-			switch (itsType) {
-			case Value :
-				return itsValueItBegin[itsIndex];
-			case Member:
-				return itsMemberItBegin[itsIndex].value;
-			default:
-				throw vide::Exception("JSONInputArchive internal error: null or empty iterator to object or array!");
-			}
-		}
-
-		//! Get the name of the current node, or nullptr if it has no name
-		const char* name() const {
-			if (itsType == Member && (itsMemberItBegin + itsIndex) != itsMemberItEnd)
-				return itsMemberItBegin[itsIndex].name.GetString();
-			else
-				return nullptr;
-		}
-
-		//! Adjust our position such that we are at the node with the given name
-		/*! @throws Exception if no such named node exists */
-		inline void search(const char* searchName) {
-			size_t index = 0;
-			for (auto it = itsMemberItBegin; it != itsMemberItEnd; ++it, ++index) {
-				const auto currentName = it->name.GetString();
-				if (std::strcmp(searchName, currentName) == 0) {
-					itsIndex = index;
-					return;
-				}
-			}
-
-			throw Exception("JSON Parsing failed - requested NVP (" + std::string(searchName) + ") not found");
-		}
-
-	private:
-		MemberIterator itsMemberItBegin, itsMemberItEnd; //!< The member iterator (object)
-		ValueIterator itsValueItBegin;                   //!< The value iterator (array)
-		size_t itsIndex, itsSize;                        //!< The current index of this iterator
-		enum Type {
-			Value,
-			Member,
-			Null_
-		} itsType;        //!< Whether this holds values (array) or members (objects) or nothing
-	};
-
-private:
-	const char* itsNextName = nullptr;      //!< Next name set by NVP
-	ReadStream itsReadStream;               //!< Rapidjson write stream
-	std::vector<Iterator> itsIteratorStack; //!< 'Stack' of rapidJSON iterators
-	VIDE_RAPIDJSON_NAMESPACE::Document itsDocument; //!< Rapidjson document
-
-private:
-	static std::size_t mesureStreamSize(std::istream& stream) {
-		const auto begin = stream.tellg();
-		stream.seekg(0, std::ios::end);
-		if (stream.fail())
-			throw Exception("Failed to seek stream to determine binary size.");
-		const auto end = stream.tellg();
-		stream.seekg(begin, std::ios::beg);
-		if (stream.fail())
-			throw Exception("Failed to seek stream to determine binary size.");
-		return static_cast<std::size_t>(end - begin);
-	}
-
-	JSONInputArchive(std::istream& stream, std::size_t streamSize) :
-		itsReadStream(stream) {
-
-		reserveMemoryBudget = streamSize * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
-
-		itsDocument.ParseStream<>(itsReadStream);
-		if (itsDocument.IsArray())
-			itsIteratorStack.emplace_back(itsDocument.Begin(), itsDocument.End());
-		else
-			itsIteratorStack.emplace_back(itsDocument.MemberBegin(), itsDocument.MemberEnd());
-	}
-
-public:
-	/*! @name Common Functionality
-		Common use cases for directly interacting with an JSONInputArchive */
-	//! @{
-
-	//! Construct, reading from the provided stream
-	/*! @param stream The stream to read from */
-	explicit JSONInputArchive(std::istream& stream) :
-		JSONInputArchive(stream, mesureStreamSize(stream)) {
-	}
-
-	~JSONInputArchive() noexcept = default;
-
-	//! Loads some binary data, encoded as a base64 string
-	/*! This will automatically start and finish a node to load the data, and can be called directly by
-		users.
-
-		Note that this follows the same ordering rules specified in the class description in regards
-		to loading in/out of order */
-	void loadBinaryValue(void* data, size_t size, const char* name = nullptr) {
-		itsNextName = name;
-
-		std::string encoded;
-		loadValue(encoded);
-		auto decoded = base64::decode(encoded);
-
-		if (size != decoded.size())
-			throw Exception("Decoded binary data size does not match specified size");
-
-		std::memcpy(data, decoded.data(), decoded.size());
-		itsNextName = nullptr;
-	};
-
-	//! @}
-
-private:
-	//! Searches for the expectedName node if it doesn't match the actualName
-	/*! This needs to be called before every load or node start occurs.  This function will
-		check to see if an NVP has been provided (with setNextName) and if so, see if that name matches the actual
-		next name given.  If the names do not match, it will search in the current level of the JSON for that name.
-		If the name is not found, an exception will be thrown.
-
-		Resets the NVP name after called.
-
-		@throws Exception if an expectedName is given and not found */
-	inline void search() {
-		// The name an NVP provided with setNextName()
-		if (itsNextName) {
-			// The actual name of the current node
-			auto const actualName = itsIteratorStack.back().name();
-
-			// Do a search if we don't see a name coming up, or if the names don't match
-			if (!actualName || std::strcmp(itsNextName, actualName) != 0)
-				itsIteratorStack.back().search(itsNextName);
-		}
-
-		itsNextName = nullptr;
-	}
-
-public:
-	//! Sets the name for the next node created with startNode
-	void setNextName(const char* name) {
-		itsNextName = name;
-	}
-
-	//! Starts a new node, going into its proper iterator
-	/*! This places an iterator for the next node to be parsed onto the iterator stack.  If the next
-		node is an array, this will be a value iterator, otherwise it will be a member iterator.
-
-		By default our strategy is to start with the document root node and then recursively iterate through
-		all children in the order they show up in the document.
-		We don't need to know NVPs to do this; we'll just blindly load in the order things appear in.
-
-		If we were given an NVP, we will search for it if it does not match our the name of the next node
-		that would normally be loaded.  This functionality is provided by search(). */
-	void startNode() {
-		search();
-
-		if (itsIteratorStack.back().value().IsArray())
-			itsIteratorStack.emplace_back(itsIteratorStack.back().value().Begin(), itsIteratorStack.back().value().End());
-		else
-			itsIteratorStack.emplace_back(itsIteratorStack.back().value().MemberBegin(), itsIteratorStack.back().value().MemberEnd());
-	}
-
-	//! Finishes the most recently started node
-	void finishNode() {
-		itsIteratorStack.pop_back();
-		++itsIteratorStack.back();
-	}
-
-protected:
-	//! Retrieves the current node name
-	/*! @return nullptr if no name exists */
-	const char* getNodeName() const {
-		return itsIteratorStack.back().name();
-	}
-
-	//! Loads an integral value from the current node
-	template <std::integral T>
-	void loadValue(T& val) {
-		search();
-		const auto& value = itsIteratorStack.back().value();
-		// Dispatch on width and signedness. int64_t is long on Linux, long long on Windows,
-		// so typed overloads miss one of them (Linux long long fell into the long double string path)
-		if constexpr (std::is_same_v<T, bool>) {
-			val = value.GetBool();
-		} else if constexpr (sizeof(T) <= 4) {
-			if constexpr (std::is_signed_v<T>)
-				val = static_cast<T>(value.GetInt());
-			else
-				val = static_cast<T>(value.GetUint());
-		} else {
-			if constexpr (std::is_signed_v<T>)
-				val = static_cast<T>(value.GetInt64());
-			else
-				val = static_cast<T>(value.GetUint64());
-		}
-		++itsIteratorStack.back();
-	}
-
-	//! Loads a value from the current node - float overload
-	void loadValue(float& val) {
-		search();
-		val = static_cast<float>(itsIteratorStack.back().value().GetDouble());
-		++itsIteratorStack.back();
-	}
-
-	//! Loads a value from the current node - double overload
-	void loadValue(double& val) {
-		search();
-		val = itsIteratorStack.back().value().GetDouble();
-		++itsIteratorStack.back();
-	}
-
-	//! Loads a value from the current node - string overload
-	void loadValue(std::string& val) {
-		search();
-		val = itsIteratorStack.back().value().GetString();
-		++itsIteratorStack.back();
-	}
-
-	//! Loads a nullptr from the current node
-	void loadValue(std::nullptr_t&) {
-		search();
-		VIDE_RAPIDJSON_ASSERT(itsIteratorStack.back().value().IsNull());
-		++itsIteratorStack.back();
-	}
-
-public:
-	//! Loads a long double from the current node, stored as a string to keep full precision
-	void loadValue(long double& val) {
-		std::string encoded;
-		loadValue(encoded);
-		val = std::stold(encoded);
-	}
-
-	//! Loads the size of a container: the number of children of its node
-	void loadSize(size_type& size) {
-		if (itsIteratorStack.size() == 1)
-			size = itsDocument.Size();
-		else
-			size = (itsIteratorStack.rbegin() + 1)->value().Size();
-	}
-
-	//! @}
-
-public: // --- process_as remapping --------------------------------------------------------------------
-	using InputArchive::process_as;
-
-	template <class As, class T>
-	inline void process_as(As&, SizeTag<T>& t) {
-		loadSize(t.size);
-	}
-
-	template <class As>
-	inline void process_as(As&, std::nullptr_t& t) {
-		loadValue(t);
-	}
-
-	template <class As, arithmetic T>
-	inline void process_as(As&, T& t) {
-		loadValue(t);
-	}
-
-	template <class As, class CharT, class Traits, class Alloc>
-	inline void process_as(As&, std::basic_string<CharT, Traits, Alloc>& str) {
-		loadValue(str);
-	}
-
+/// Thrown by a failed internal assertion of RapidJSON: a misused archive. Malformed input throws vide::Exception
+struct RapidJSONException : Exception {
+	using Exception::Exception;
 };
 
-// =================================================================================================
+namespace detail {
 
-} // namespace vide
+[[noreturn]] VIDE_NOINLINE inline void throw_rapidjson_assertion(const char* condition) {
+	throw RapidJSONException(std::string("rapidjson internal assertion failure: ") + condition);
+}
 
-// register archives for polymorphic support
-VIDE_REGISTER_ARCHIVE(vide::JSONInputArchive)
+} // namespace detail
+
+} // namespace vide --------------------------------------------------------------------------------
+
+// RapidJSON reads its configuration before its first include
+#ifndef VIDE_RAPIDJSON_ASSERT_THROWS
+#define VIDE_RAPIDJSON_ASSERT_THROWS
+#endif
+
+#ifndef VIDE_RAPIDJSON_ASSERT
+#define VIDE_RAPIDJSON_ASSERT(x) ((x) ? static_cast<void>(0) : ::vide::detail::throw_rapidjson_assertion(#x))
+#endif
+
+#include <vide/external/rapidjson/document.h>
+#include <vide/external/rapidjson/error/en.h>
+#include <vide/external/rapidjson/prettywriter.h>
+
+
+namespace vide::detail { // -----------------------------------------------------------------------
+
+/// RapidJSON output stream straight into the stream buffer, like the binary archives: no sentry per character,
+/// the state and formatting flags of the stream are bypassed
+class JSONWriteStream {
+	std::streambuf& buffer;
+
+public:
+	using Ch = char;
+
+	explicit JSONWriteStream(std::ostream& stream) :
+		buffer(*stream.rdbuf()) {}
+
+	void Put(char c) {
+		using traits = std::streambuf::traits_type;
+		if (traits::eq_int_type(buffer.sputc(c), traits::eof()))
+			throw Exception("Failed to write to the JSON output stream.");
+	}
+
+	void Flush() {}
+};
+
+/// Wider than double, so stored as a string: long double, std::float128_t. Same on every platform on purpose,
+/// long double is a string even where it is a double
+template <class T>
+inline constexpr bool json_number_as_string = std::is_same_v<T, long double> ||
+		(std::is_floating_point_v<T> && std::numeric_limits<T>::digits > std::numeric_limits<double>::digits);
+
+} // namespace vide::detail ------------------------------------------------------------------------
+
+namespace vide { // --------------------------------------------------------------------------------
+
+/// Saves values as a JSON document. Named values become members of the object of their node, unnamed ones are
+/// named "value0", "value1", ... in it; ar.size_tag() makes the node an array instead. Output is written as it
+/// goes, the root closes on destruction: keep the archive in a scope
+class JSONOutputArchive : public OutputArchive<JSONOutputArchive, TextArchive> {
+	using Writer = VIDE_RAPIDJSON_NAMESPACE::PrettyWriter<detail::JSONWriteStream, VIDE_RAPIDJSON_NAMESPACE::UTF8<>,
+			VIDE_RAPIDJSON_NAMESPACE::UTF8<>, VIDE_RAPIDJSON_NAMESPACE::CrtAllocator, VIDE_RAPIDJSON_NAMESPACE::kWriteNanAndInfFlag>;
+
+public:
+	struct Options {
+		/// Digits after the decimal point of floating point values, cut off past it. The default keeps every digit:
+		/// the shortest text that loads back exactly
+		int max_decimal_places = Writer::kDefaultMaxDecimalPlaces;
+		/// ' ', '\t', '\n' or '\r'
+		char indent_char = ' ';
+		/// Repeats of indent_char per level; 0 still puts every value on a line of its own
+		unsigned indent_length = 4;
+	};
+
+private:
+	/// Node being written. Opened at its first value, empty ones on finish: by then object or array is known
+	struct Node {
+		bool array = false;
+		bool opened = false;
+		std::uint32_t unnamedCount = 0;
+	};
+
+	detail::JSONWriteStream output;
+	Writer writer;
+	/// Name of the next value, nullptr for an unnamed one
+	const char* nextName = nullptr;
+	/// The root first
+	std::vector<Node> nodes;
+
+public:
+	explicit JSONOutputArchive(std::ostream& stream) :
+		JSONOutputArchive(stream, Options{}) {}
+
+	explicit JSONOutputArchive(std::ostream& stream, const Options& options) :
+		output(stream),
+		writer(output) {
+		writer.SetMaxDecimalPlaces(options.max_decimal_places);
+		writer.SetIndent(options.indent_char, options.indent_length);
+		nodes.emplace_back();
+	}
+
+	/// Closes the root. An exception that left nodes open leaves the output unclosed, so it does not load
+	~JSONOutputArchive() noexcept {
+		if (nodes.size() != 1)
+			return;
+
+		try {
+			closeNode();
+		} catch (...) {
+			// A failed write cannot be reported from a destructor
+		}
+	}
+
+public:
+	inline void setNextName(const char* name) {
+		nextName = name;
+	}
+
+	/// Opens a node for the next value, an object until ar.size_tag() makes it an array
+	inline void startNode() {
+		beginValue();
+		nodes.emplace_back();
+	}
+
+	inline void finishNode() {
+		closeNode();
+		nextName = nullptr;
+	}
+
+private:
+	/// Opens the current node at its first value and writes the key of the value: the next name or "valueN".
+	/// Array elements are unnamed, a name given to one is dropped
+	void beginValue() {
+		Node& node = nodes.back();
+		if (!node.opened) {
+			node.opened = true;
+			if (node.array)
+				writer.StartArray();
+			else
+				writer.StartObject();
+		}
+
+		const char* const name = std::exchange(nextName, nullptr);
+		if (node.array)
+			return;
+
+		if (name != nullptr) {
+			writer.Key(name);
+		} else {
+			const auto key = detail::unnamed_name(node.unnamedCount++);
+			writer.Key(key.chars.data(), static_cast<VIDE_RAPIDJSON_NAMESPACE::SizeType>(key.size));
+		}
+	}
+
+	void closeNode() {
+		const Node& node = nodes.back();
+		if (node.array) {
+			if (!node.opened)
+				writer.StartArray();
+			writer.EndArray();
+		} else {
+			if (!node.opened)
+				writer.StartObject();
+			writer.EndObject();
+		}
+		nodes.pop_back();
+	}
+
+	void writeString(std::string_view text) {
+		writer.String(text.data(), detail::checked_size<VIDE_RAPIDJSON_NAMESPACE::SizeType>(text.size()));
+	}
+
+	template <class T>
+	void writeValue(T value) {
+		if constexpr (std::is_same_v<T, bool>) {
+			writer.Bool(value);
+		} else if constexpr (detail::json_number_as_string<T>) {
+			writeString(detail::to_text(value).view());
+		} else if constexpr (std::is_floating_point_v<T>) {
+			writer.Double(static_cast<double>(value));
+		} else if constexpr (std::is_signed_v<T>) {
+			if constexpr (sizeof(T) <= sizeof(std::int32_t))
+				writer.Int(static_cast<std::int32_t>(value));
+			else
+				writer.Int64(static_cast<std::int64_t>(value));
+		} else {
+			if constexpr (sizeof(T) <= sizeof(std::uint32_t))
+				writer.Uint(static_cast<std::uint32_t>(value));
+			else
+				writer.Uint64(static_cast<std::uint64_t>(value));
+		}
+	}
+
+public:
+	using OutputArchive::process_as;
+
+	// No stored size: the node becomes an array, its length is the size
+	template <class As, class Size>
+	inline void process_as(As&, const SizeTag<Size>&) {
+		Node& node = nodes.back();
+		if (node.opened && !node.array)
+			throw Exception("JSON archives need ar.size_tag() before any other value of its node.");
+		node.array = true;
+	}
+
+	template <class As, arithmetic T>
+	inline void process_as(As&, const T& value) {
+		beginValue();
+		writeValue(value);
+	}
+
+	// Other character types are containers of numbers: wchar_t has no encoding to convert from
+	template <class As, class Traits, class Alloc>
+	inline void process_as(As&, const std::basic_string<char, Traits, Alloc>& value) {
+		beginValue();
+		writeString(value);
+	}
+};
+
+// -------------------------------------------------------------------------------------------------
+
+/// Loads the data of JSONOutputArchive. Parses all of the stream from its current position up front; the input
+/// size bounds the memory reserved for containers (VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER).
+/// A named load takes the member of that name from anywhere in its object, an unnamed one the member after the
+/// previous load, so loading may follow another order than saving:
+///
+///     ar.nvp("value1", value1); // In order
+///     ar.nvp("value3", value3); // Not next: looked up, value2 is skipped
+///     ar(value4);               // Unnamed: continues after value3
+///
+/// A container loads as many elements as its node has children, so hand edited arrays stay loadable
+class JSONInputArchive : public InputArchive<JSONInputArchive, TextArchive> {
+	using Value = VIDE_RAPIDJSON_NAMESPACE::Value;
+
+	/// NaN and Infinity as saved; iterative on purpose, deeply nested input cannot overflow the stack of the parser
+	static constexpr unsigned parse_flags = VIDE_RAPIDJSON_NAMESPACE::kParseFullPrecisionFlag |
+			VIDE_RAPIDJSON_NAMESPACE::kParseNanAndInfFlag | VIDE_RAPIDJSON_NAMESPACE::kParseIterativeFlag;
+
+	/// Object or array being read
+	struct Node {
+		const Value* value;
+		/// Index of the next child to load
+		std::size_t next = 0;
+	};
+
+	VIDE_RAPIDJSON_NAMESPACE::Document document;
+	/// Name of the next value, nullptr for an unnamed one
+	const char* nextName = nullptr;
+	/// The root first
+	std::vector<Node> nodes;
+
+public:
+	explicit JSONInputArchive(std::istream& stream) {
+		const std::string text{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+		reserveMemoryBudget = text.size() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
+
+		document.Parse<parse_flags>(text.data(), text.size());
+		if (document.HasParseError())
+			throw Exception("JSON parse error at offset " + std::to_string(document.GetErrorOffset()) + ": " +
+					VIDE_RAPIDJSON_NAMESPACE::GetParseError_En(document.GetParseError()));
+		if (!document.IsObject() && !document.IsArray())
+			throw Exception("JSON root is " + kindOf(document) + ", not an object or an array.");
+
+		nodes.push_back({&document});
+	}
+
+public:
+	inline void setNextName(const char* name) {
+		nextName = name;
+	}
+
+	/// Enters the next value, which has to be an object or an array
+	inline void startNode() {
+		const Value& value = takeNext();
+		if (!value.IsObject() && !value.IsArray())
+			throwMismatch("object or array", value);
+		nodes.push_back({&value});
+	}
+
+	inline void finishNode() {
+		nodes.pop_back();
+		nextName = nullptr;
+	}
+
+private:
+	[[nodiscard]] static std::string kindOf(const Value& value) {
+		switch (value.GetType()) {
+		case VIDE_RAPIDJSON_NAMESPACE::kNullType: return "null";
+		case VIDE_RAPIDJSON_NAMESPACE::kFalseType: [[fallthrough]];
+		case VIDE_RAPIDJSON_NAMESPACE::kTrueType: return "a bool";
+		case VIDE_RAPIDJSON_NAMESPACE::kObjectType: return "an object";
+		case VIDE_RAPIDJSON_NAMESPACE::kArrayType: return "an array";
+		case VIDE_RAPIDJSON_NAMESPACE::kStringType: return "a string";
+		case VIDE_RAPIDJSON_NAMESPACE::kNumberType: return "a number";
+		}
+		return "unknown";
+	}
+
+	[[noreturn]] VIDE_NOINLINE static void throwMismatch(std::string_view expected, const Value& found) {
+		throw Exception("Expected JSON " + std::string(expected) + ", found " + kindOf(found) + ".");
+	}
+
+	[[nodiscard]] static std::size_t childCount(const Value& value) {
+		return value.IsArray() ? value.Size() : value.MemberCount();
+	}
+
+	[[nodiscard]] static std::string_view memberName(const Value& object, std::size_t index) {
+		const auto& name = object.MemberBegin()[static_cast<std::ptrdiff_t>(index)].name;
+		return {name.GetString(), name.GetStringLength()};
+	}
+
+	/// Index of the member named name; throws when there is none
+	[[nodiscard]] static std::size_t findMember(const Value& object, std::string_view name) {
+		for (std::size_t index = 0; index < object.MemberCount(); ++index)
+			if (memberName(object, index) == name)
+				return index;
+
+		throw Exception("JSON object has no member named \"" + std::string(name) + "\".");
+	}
+
+	/// The next child of the current node, or the member named nextName. Array elements are unnamed, a name given
+	/// to one is ignored
+	const Value& takeNext() {
+		Node& node = nodes.back();
+		const Value& container = *node.value;
+		const char* const name = std::exchange(nextName, nullptr);
+
+		if (container.IsObject() && name != nullptr)
+			if (node.next >= container.MemberCount() || memberName(container, node.next) != name)
+				node.next = findMember(container, name);
+
+		if (node.next >= childCount(container))
+			throw Exception("JSON " + std::string(container.IsArray() ? "array" : "object") + " has no more values to load.");
+
+		const auto index = node.next++;
+		if (container.IsArray())
+			return container[static_cast<VIDE_RAPIDJSON_NAMESPACE::SizeType>(index)];
+		return container.MemberBegin()[static_cast<std::ptrdiff_t>(index)].value;
+	}
+
+	template <class T>
+	static void readValue(const Value& source, T& value) {
+		if constexpr (std::is_same_v<T, bool>) {
+			if (!source.IsBool())
+				throwMismatch("bool", source);
+			value = source.GetBool();
+
+		} else if constexpr (detail::json_number_as_string<T>) {
+			if (!source.IsString())
+				throwMismatch("string", source);
+			const std::string_view text(source.GetString(), source.GetStringLength());
+			if (detail::from_text(text, value) != std::errc{})
+				throw Exception("JSON string " + detail::quoted_excerpt(text) + " is not a valid " + std::string(util::type_name<T>) + ".");
+
+		} else if constexpr (std::is_floating_point_v<T>) {
+			if (!source.IsNumber())
+				throwMismatch("number", source);
+			value = static_cast<T>(source.GetDouble());
+
+		} else {
+			// Read at full width, then checked: a narrower Get would wrap 300 into a signed char as 44
+			using Integer = detail::text_integer_t<T>;
+			if (source.IsUint64()) {
+				const auto number = source.GetUint64();
+				if (!std::in_range<Integer>(number))
+					throwOutOfRange<T>(std::to_string(number));
+				value = static_cast<T>(number);
+			} else if (source.IsInt64()) {
+				const auto number = source.GetInt64();
+				if (!std::in_range<Integer>(number))
+					throwOutOfRange<T>(std::to_string(number));
+				value = static_cast<T>(number);
+			} else {
+				throwMismatch("integer", source);
+			}
+		}
+	}
+
+	template <class T>
+	[[noreturn]] VIDE_NOINLINE static void throwOutOfRange(const std::string& number) {
+		throw Exception("JSON integer " + number + " is out of the range of " + std::string(util::type_name<T>) + ".");
+	}
+
+public:
+	using InputArchive::process_as;
+
+	template <class As, class Size>
+	inline void process_as(As&, SizeTag<Size>& tag) {
+		tag.size = detail::checked_size<size_type>(childCount(*nodes.back().value));
+	}
+
+	template <class As, arithmetic T>
+	inline void process_as(As&, T& value) {
+		readValue(takeNext(), value);
+	}
+
+	template <class As, class Traits, class Alloc>
+	inline void process_as(As&, std::basic_string<char, Traits, Alloc>& value) {
+		const Value& source = takeNext();
+		if (!source.IsString())
+			throwMismatch("string", source);
+		value.assign(source.GetString(), source.GetStringLength());
+	}
+};
+
+} // namespace vide --------------------------------------------------------------------------------
+
+// Polymorphic support
 VIDE_REGISTER_ARCHIVE(vide::JSONOutputArchive)
-
-#endif // VIDE_ARCHIVES_JSON_HPP_
+VIDE_REGISTER_ARCHIVE(vide::JSONInputArchive)

@@ -207,7 +207,7 @@ struct Fixture {
 		ar(f1);
 		ar.nvp("f2", f2);
 		ar(f3);
-		ar.saveBinaryValue(array, sizeof(int) * 4, "cool array man");
+		ar.nvp("array", array);
 	}
 
 	template <class Archive>
@@ -215,7 +215,7 @@ struct Fixture {
 		ar(f1);
 		ar.nvp("f2", f2);
 		ar(f3);
-		ar.loadBinaryValue(array, sizeof(int) * 4);
+		ar.nvp("array", array);
 	}
 
 	void change() {
@@ -329,8 +329,7 @@ int main() {
 	std::stringstream oos;
 	{
 		vide::JSONOutputArchive ar(oos);
-		vide::JSONOutputArchive ar2(std::cout,
-				vide::JSONOutputArchive::Options(2, vide::JSONOutputArchive::Options::IndentChar::space, 2));
+		vide::JSONOutputArchive ar2(std::cout, {.max_decimal_places = 2, .indent_length = 2});
 
 		ar.nvp("1", 1);
 		ar.nvp("2", 2);
@@ -340,7 +339,7 @@ int main() {
 		ar.nvp("5", 5);
 
 		int x = 33;
-		ar.saveBinaryValue(&x, sizeof(int), "bla");
+		ar.nvp("bla", x);
 
 		ar2.nvp("1", 1);
 		ar2.nvp("2", 2);
@@ -348,7 +347,7 @@ int main() {
 		ar2(0); // unused
 		ar2.nvp("4", 4);
 		ar2.nvp("5", 5);
-		ar2.saveBinaryValue(&x, sizeof(int), "bla");
+		ar2.nvp("bla", x);
 
 		OOJson oo(1, 2, true, 4.2);
 		ar.nvp("oo", oo);
@@ -381,7 +380,7 @@ int main() {
 		ar.nvp("2", i2)(i3);
 		ar.nvp("4", i4)(i5);
 
-		ar.loadBinaryValue(&x, sizeof(int));
+		ar.nvp("bla", x);
 
 		OOJson ii;
 		ar.nvp("oo", ii);

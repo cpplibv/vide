@@ -38,8 +38,9 @@ struct serializer<std::basic_string<CharT, Traits, Alloc>> {
 					str.clear();
 					str.reserve(reservable);
 					for (typename Archive::size_type i = 0; i < size; ++i) {
-						CharT& element = str.emplace_back();
+						CharT element{};
 						ar(element);
+						str.push_back(element);
 					}
 				}
 			}

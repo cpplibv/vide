@@ -1,55 +1,58 @@
-/*
-  Copyright (c) 2013-2022, Randolph Voorhies, Shane Grant
-  All rights reserved.
-
-  Redistribution and use in source and binary forms, with or without
-  modification, are permitted provided that the following conditions are met:
-      * Redistributions of source code must retain the above copyright
-        notice, this list of conditions and the following disclaimer.
-      * Redistributions in binary form must reproduce the above copyright
-        notice, this list of conditions and the following disclaimer in the
-        documentation and/or other materials provided with the distribution.
-      * Neither the name of the copyright holder nor the
-        names of its contributors may be used to endorse or promote products
-        derived from this software without specific prior written permission.
-
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
+//
 
 #include <vide/archives/binary.hpp>
 #include <vide/archives/portable_binary.hpp>
+#include <vide/types/std_map.hpp>
+#include <vide/types/std_string.hpp>
+#include <vide/types/std_vector.hpp>
 
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <initializer_list>
+#include <map>
+#include <ostream>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <doctest/doctest.h>
 
+#include "common/archives.hpp"
+#include "common/check_roundtrip.hpp"
 #include "common/for_each_type.hpp"
 #include "common/random.hpp"
+#include "common/roundtrip.hpp"
+#include "common/sample_structs.hpp"
 
+
+namespace { // -------------------------------------------------------------------------------------
+
+constexpr std::endian foreign_order = std::endian::native == std::endian::little ? std::endian::big : std::endian::little;
+
+/// Saves in the byte order of the other kind of machine, so every value takes the swapping paths of both archives
+class ForeignPortableBinaryOutputArchive : public vide::PortableBinaryOutputArchive {
+public:
+	explicit ForeignPortableBinaryOutputArchive(std::ostream& stream) :
+		PortableBinaryOutputArchive(stream, foreign_order) {}
+};
+
+using ForeignPortableBinaryArchives = Archives<vide::PortableBinaryInputArchive, ForeignPortableBinaryOutputArchive>;
 
 template <typename T>
-T byte_swapped(T value) {
-	vide::portable_binary_detail::swap_bytes<sizeof(T)>(reinterpret_cast<std::uint8_t*>(&value));
-	return value;
+[[nodiscard]] T byte_swapped(T value) {
+	auto bytes = std::bit_cast<std::array<std::byte, sizeof(T)>>(value);
+	std::ranges::reverse(bytes);
+	return std::bit_cast<T>(bytes);
 }
 
 /// Bit pattern, so swapped floating point values compare reliably (a swapped float can be NaN)
 template <typename T>
-auto bits(T value) {
+[[nodiscard]] auto bits(T value) {
 	if constexpr (sizeof(T) == 1)
 		return std::bit_cast<std::uint8_t>(value);
 	else if constexpr (sizeof(T) == 2)
@@ -60,114 +63,137 @@ auto bits(T value) {
 		return std::bit_cast<std::uint64_t>(value);
 }
 
-using InputOptions = vide::PortableBinaryInputArchive::Options;
-using OutputOptions = vide::PortableBinaryOutputArchive::Options;
+[[nodiscard]] std::string bytes(std::initializer_list<int> values) {
+	std::string result;
+	for (const int value : values)
+		result.push_back(static_cast<char>(value));
+	return result;
+}
 
-constexpr int values_per_type = 100;
+/// Archive content of values saved in byte order
+[[nodiscard]] std::string save_in(std::endian order, const auto&... values) {
+	std::ostringstream os;
+	{
+		vide::PortableBinaryOutputArchive ar(os, order);
+		(ar(values), ...);
+	}
+	return std::move(os).str();
+}
 
-// The stream records the byte order it was written in; the input option chooses the byte order of the loaded values.
-// Loaded values therefore come out byte swapped exactly when the input option differs from the native order
+struct CArrayOwner {
+	std::int32_t values[2][3]{};
 
-TEST_CASE("portable binary byte order options") {
-	auto gen = test_rng();
+	template <class Archive>
+	void serialize(Archive& ar) {
+		ar.nvp("values", values);
+	}
 
-	for (const bool output_little : {false, true}) {
-		for (const bool input_little : {false, true}) {
-			CAPTURE(output_little);
-			CAPTURE(input_little);
-			const auto output_options = output_little ? OutputOptions::LittleEndian() : OutputOptions::BigEndian();
-			const auto input_options = input_little ? InputOptions::LittleEndian() : InputOptions::BigEndian();
-			const bool swapped = vide::portable_binary_detail::is_little_endian() != input_little;
+	bool operator==(const CArrayOwner&) const = default;
+};
 
-			for_each_type<bool, std::uint8_t, std::int8_t, std::uint16_t, std::int16_t, std::uint32_t, std::int32_t,
-					std::uint64_t, std::int64_t, float, double>([&]<typename T> {
-				for (int i = 0; i < values_per_type; ++i) {
-					const T value = random_value<T>(gen);
+} // namespace -------------------------------------------------------------------------------------
 
-					std::ostringstream os;
-					{
-						vide::PortableBinaryOutputArchive ar(os, output_options);
-						ar(value);
-					}
-					T loaded{};
-					std::istringstream is(os.str());
-					{
-						vide::PortableBinaryInputArchive ar(is, input_options);
-						ar(loaded);
-					}
+TYPE_TO_STRING_AS("foreign portable_binary", ForeignPortableBinaryArchives);
 
-					CHECK_EQ(bits(loaded), bits(swapped ? byte_swapped(value) : value));
-				}
-			});
+TEST_CASE("portable binary layout") {
+	SUBCASE("big endian") {
+		CHECK_EQ(save_in(std::endian::big), bytes({0}));
+		CHECK_EQ(save_in(std::endian::big, std::uint32_t{0x01020304}, std::uint16_t{0x0A0B}, true),
+				bytes({0, 0x01, 0x02, 0x03, 0x04, 0x0A, 0x0B, 1}));
+	}
 
-			SUBCASE("binary_data swaps per element") { // A sized container would read a swapped size
-				const auto elements = random_container<std::vector<std::int32_t>>(gen, 100);
+	SUBCASE("little endian") {
+		CHECK_EQ(save_in(std::endian::little), bytes({1}));
+		CHECK_EQ(save_in(std::endian::little, std::uint32_t{0x01020304}, std::uint16_t{0x0A0B}, true),
+				bytes({1, 0x04, 0x03, 0x02, 0x01, 0x0B, 0x0A, 1}));
+	}
 
-				std::ostringstream os;
-				{
-					vide::PortableBinaryOutputArchive ar(os, output_options);
-					ar.binary_data(elements.data(), elements.size());
-				}
-				std::vector<std::int32_t> loaded(elements.size());
-				std::istringstream is(os.str());
-				{
-					vide::PortableBinaryInputArchive ar(is, input_options);
-					ar.binary_data(loaded.data(), loaded.size());
-				}
+	SUBCASE("C arrays keep their element order, each element swapped on its own") {
+		const std::uint16_t values[3] = {0x0102, 0x0304, 0x0506};
+		CHECK_EQ(save_in(std::endian::big, values), bytes({0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06}));
+		CHECK_EQ(save_in(std::endian::little, values), bytes({1, 0x02, 0x01, 0x04, 0x03, 0x06, 0x05}));
+	}
 
-				for (std::size_t i = 0; i < elements.size(); ++i)
-					CHECK_EQ(loaded[i], swapped ? byte_swapped(elements[i]) : elements[i]);
-			}
+	SUBCASE("binary_data swaps each element, also past one buffer of swapped bytes") {
+		std::vector<std::uint32_t> elements(3000); // 12000 bytes: three chunks of the 4096 byte swap buffer
+		for (std::size_t i = 0; i < elements.size(); ++i)
+			elements[i] = static_cast<std::uint32_t>(i);
 
-			SUBCASE("C arrays swap per innermost element") {
-				std::int32_t elements[2][3];
-				for (auto& row : elements)
-					for (auto& element : row)
-						element = random_value<std::int32_t>(gen);
+		std::ostringstream os;
+		{
+			vide::PortableBinaryOutputArchive ar(os, std::endian::big);
+			ar.binary_data(elements.data(), elements.size());
+		}
+		const std::string data = std::move(os).str();
 
-				std::ostringstream os;
-				{
-					vide::PortableBinaryOutputArchive ar(os, output_options);
-					ar(elements);
-				}
-				std::int32_t loaded[2][3]{};
-				std::istringstream is(os.str());
-				{
-					vide::PortableBinaryInputArchive ar(is, input_options);
-					ar(loaded);
-				}
-
-				for (std::size_t i = 0; i < 2; ++i)
-					for (std::size_t j = 0; j < 3; ++j)
-						CHECK_EQ(loaded[i][j], swapped ? byte_swapped(elements[i][j]) : elements[i][j]);
-			}
+		REQUIRE_EQ(data.size(), 1 + elements.size() * sizeof(std::uint32_t));
+		for (std::size_t i = 0; i < elements.size(); ++i) {
+			std::uint32_t big_endian;
+			std::memcpy(&big_endian, data.data() + 1 + i * sizeof(std::uint32_t), sizeof(big_endian));
+			CHECK_EQ(std::endian::native == std::endian::big ? big_endian : byte_swapped(big_endian), elements[i]);
 		}
 	}
 }
 
-TEST_CASE("portable binary loads data of the foreign byte order into native order") {
+TEST_CASE_TEMPLATE("portable binary round trip", Ar, PortableBinaryArchives, ForeignPortableBinaryArchives) {
+	auto gen = test_rng();
+
+	SUBCASE("arithmetic values") {
+		for_each_type<bool, char, std::uint8_t, std::int8_t, std::uint16_t, std::int16_t, std::uint32_t, std::int32_t,
+				std::uint64_t, std::int64_t, float, double>([&]<typename T> {
+			for (int i = 0; i < 100; ++i)
+				check_roundtrip<Ar>(random_value<T>(gen));
+		});
+	}
+
+	SUBCASE("contiguous containers") { // Saved through binary_data
+		for_each_type<std::uint8_t, std::int16_t, std::uint32_t, std::int64_t, float, double>([&]<typename T> {
+			check_roundtrip<Ar>(random_container<std::vector<T>>(gen, 100));
+			check_roundtrip<Ar>(random_container<std::vector<T>>(gen, 5000));
+		});
+	}
+
+	SUBCASE("C arrays") {
+		CArrayOwner owner;
+		for (auto& row : owner.values)
+			for (auto& value : row)
+				value = random_value<std::int32_t>(gen);
+		check_roundtrip<Ar>(owner);
+	}
+
+	SUBCASE("structs and maps") {
+		for_each_sample_struct([&]<typename S> {
+			check_roundtrip<Ar>(random_value<S>(gen));
+			check_roundtrip<Ar>(random_container<std::vector<S>>(gen, 50));
+		});
+		check_roundtrip<Ar>(random_container<std::map<std::string, std::int64_t>>(gen, 50));
+	}
+}
+
+TEST_CASE("portable binary loads hand made data of the foreign byte order") {
 	auto gen = test_rng();
 
 	for_each_type<bool, std::uint8_t, std::int8_t, std::uint16_t, std::int16_t, std::uint32_t, std::int32_t,
 			std::uint64_t, std::int64_t, float, double>([&]<typename T> {
-		for (int i = 0; i < values_per_type; ++i) {
+		for (int i = 0; i < 100; ++i) {
 			const T value = random_value<T>(gen);
 
-			// Hand made foreign data: the header claims the other byte order, the value is swapped accordingly
+			// The marker names the foreign byte order, the value is swapped accordingly
 			std::ostringstream os;
 			{
 				vide::BinaryOutputArchive ar(os);
-				ar(static_cast<std::uint8_t>(!vide::portable_binary_detail::is_little_endian()));
+				ar(static_cast<std::uint8_t>(foreign_order == std::endian::little));
 				ar(byte_swapped(value));
 			}
-			T loaded{};
-			std::istringstream is(os.str());
-			{
-				vide::PortableBinaryInputArchive ar(is);
-				ar(loaded);
-			}
 
-			CHECK_EQ(bits(loaded), bits(value));
+			CHECK_EQ(bits(load<PortableBinaryArchives, T>(std::move(os).str())), bits(value));
 		}
 	});
+}
+
+TEST_CASE("portable binary rejects an invalid byte order marker") {
+	CHECK_THROWS_WITH_AS((std::ignore = load<PortableBinaryArchives, std::uint8_t>(bytes({2, 0}))),
+			"Invalid portable binary byte order marker '2', expected 0 (big endian) or 1 (little endian).", vide::Exception);
+	CHECK_THROWS_WITH_AS((std::ignore = load<PortableBinaryArchives, std::uint8_t>(std::string())),
+			"Failed to read 1 bytes from input stream. Read 0", vide::Exception);
 }

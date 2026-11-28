@@ -269,6 +269,24 @@ Deferred values are stored without a name, in the order they were deferred; save
 
 Text archives complete their output on destruction, so keep them in a scope.
 
+### Binary archives
+
+- Values are stored as their raw bytes, without names or a header; a container size is a `VIDE_SIZE_TYPE`
+- The data is only as portable as its types: `long` is 4 bytes on Windows and 8 on Linux. Prefer fixed width
+  types (`std::int64_t`, ...) in data that leaves the machine
+- Input archives read from the current position of the stream up to its end, measured by seeking: the stream
+  has to be seekable (a file or string stream, not a pipe). Several archives can follow each other in one stream
+- Open file streams with `std::ios::binary`; the archives work on the stream buffer directly and ignore the
+  state and formatting flags of the stream
+- Truncated input, a failed write and a `bool` byte other than `0` and `1` throw `vide::Exception`
+
+Portable binary starts with one byte that records the byte order of the data (`0` big, `1` little endian), and
+its input archive loads either order into the native one. Floating point has to be IEEE 754.
+
+```cpp
+vide::PortableBinaryOutputArchive ar(stream, std::endian::big); // Native byte order by default
+```
+
 ## Supported types
 
 Arithmetic types, enums and C arrays work out of the box. Everything else needs its header; nothing
@@ -525,6 +543,9 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - `ar(vide::defer(x))` becomes `ar.defer(x)`; `ar(vide::binary_data(p, n * sizeof(T)))` becomes `ar.binary_data(p, n)`
 - Archives drop the `IgnoreNVP` flag, proxy archives the `ignores_nvp` trait; `is_binary_archive` replaces it
 - `using serialize_enable_reflection = void;` becomes `[[=vide::reflect]]` on the class; reflected classes now serialize their bases too, which changes their data
+- `PortableBinaryOutputArchive::Options::BigEndian()` becomes `std::endian::big`, `LittleEndian()` `std::endian::little`;
+  `PortableBinaryInputArchive` takes no options
+- `saveBinary(data, bytes)` and `loadBinary(data, bytes)` of the binary archives become `ar.binary_data(data, size)`
 
 ## Roadmap
 
@@ -559,12 +580,17 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Custom smart pointer serializers pass `vide::util::object_type<T>` to `StoredInputPointer::assign` instead of `typeid(T)`; `vide::util::type_name<T>` replaces `vide::util::demangledName<T>()`
 - Breaking fix: Reflection based serialization includes public base classes, which changes the data of reflected classes with bases; a non-public base is a compile error
 - Breaking fix: Portable binary keeps the element order of C arrays saved in the non-native byte order; v3 stored them reversed, so such data loads reversed
+- Breaking: `PortableBinaryOutputArchive` takes its byte order as `std::endian` instead of `Options`
+- Breaking: `PortableBinaryInputArchive` takes no `Options` and always loads into the native byte order
+- Breaking: Remove `saveBinary` and `loadBinary` from the binary archives; `ar.binary_data(data, size)` replaces them
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations
 - Add: boost `flat_multiset` serializer
 - Improve: Faster compilation of serializer lookup and polymorphic registration
 - Improve: Shallower call stacks, easier to step through in a debugger
+- Improve: Faster portable binary saving in the non-native byte order
+- Fix: Portable binary input rejects a byte order marker other than `0` and `1`
 - Improve: A missing serializer or an incomplete type is a single compile error that names the type and the archive
 - Improve: Serializing an enum known only from an opaque declaration (`enum class E;`) is a compile error instead of skipping its domain validation
 - Improve: Compile errors name the types involved for clashing member serializers, clashing or (strict mode) missing enum domains, raw pointers and smart pointers over `VIDE_SMART_PTR_MAX_SIZE`

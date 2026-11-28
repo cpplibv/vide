@@ -1,195 +1,103 @@
-/*
-  Copyright (c) 2013-2022, Randolph Voorhies, Shane Grant
-  All rights reserved.
-
-  Redistribution and use in source and binary forms, with or without
-  modification, are permitted provided that the following conditions are met:
-      * Redistributions of source code must retain the above copyright
-        notice, this list of conditions and the following disclaimer.
-      * Redistributions in binary form must reproduce the above copyright
-        notice, this list of conditions and the following disclaimer in the
-        documentation and/or other materials provided with the distribution.
-      * Neither the name of the copyright holder nor the
-        names of its contributors may be used to endorse or promote products
-        derived from this software without specific prior written permission.
-
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
+// Saved by one build and loaded by the other, 32 and 64 bit both ways, see run_portability_test.cmake.
+// Fixed width types only: long and std::size_t differ between the two
 
 #include <vide/archives/portable_binary.hpp>
-
 #include <vide/types/memory.hpp>
 #include <vide/types/std_map.hpp>
 #include <vide/types/std_vector.hpp>
 
+#include <bit>
+#include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <memory>
+#include <string_view>
+#include <vector>
 
-struct Data : std::enable_shared_from_this<Data>
-{
-  int32_t x;
-  int64_t y;
 
-  Data() : x(-1), y(-1) {}
-  Data( int32_t xx, int64_t yy ) : x(xx), y(yy) {}
+namespace { // -------------------------------------------------------------------------------------
 
-  template <class Archive>
-  void serialize( Archive & ar )
-  {
-    ar(x);
-    ar(y);
-  }
+constexpr const char* data_file = "portable.vide";
 
-  bool operator==( Data const & other ) const
-  {
-    if( x != other.x )
-    {
-      std::cerr << "x=" << x << ", other.x=" << other.x << std::endl;
-      return false;
-    }
-    if( y != other.y )
-    {
-      std::cerr << "y=" << y << ", other.y=" << other.y << std::endl;
-      return false;
-    }
+constexpr std::endian foreign_order = std::endian::native == std::endian::little ? std::endian::big : std::endian::little;
 
-    return true;
-  }
+struct Point {
+	std::int32_t x = 0;
+	std::int64_t y = 0;
+
+	template <class Archive>
+	void serialize(Archive& ar) {
+		ar.nvp("x", x);
+		ar.nvp("y", y);
+	}
+
+	bool operator==(const Point&) const = default;
 };
 
-struct Data2
-{
-  int32_t x;
-  int64_t y;
+struct Payload {
+	std::int32_t number = 0;
+	double real = 0;
+	std::vector<std::map<std::uint32_t, Point>> maps;
+	std::shared_ptr<Point> shared;
 
-  Data2() = default;
-  Data2( int32_t xx, int64_t yy ) : x(xx), y(yy) {}
+	template <class Archive>
+	void serialize(Archive& ar) {
+		ar.nvp("number", number);
+		ar.nvp("real", real);
+		ar.nvp("maps", maps);
+		ar.nvp("shared", shared);
+	}
 
-  template <class Archive>
-  void serialize( Archive & ar )
-  {
-    ar( x, y );
-  }
-
-  bool operator==( Data2 const & other ) const
-  {
-    if( x != other.x )
-    {
-      std::cerr << "x=" << x << ", other.x=" << other.x << std::endl;
-      return false;
-    }
-    if( y != other.y )
-    {
-      std::cerr << "y=" << y << ", other.y=" << other.y << std::endl;
-      return false;
-    }
-
-    return true;
-  }
+	bool operator==(const Payload& other) const {
+		return number == other.number && real == other.real && maps == other.maps &&
+				shared != nullptr && other.shared != nullptr && *shared == *other.shared;
+	}
 };
 
-const uint32_t AnotherCount = 32;
+[[nodiscard]] Payload expected_payload() {
+	Payload payload{7, 0.1, std::vector<std::map<std::uint32_t, Point>>(5), std::make_shared<Point>(33, 64)};
+	for (auto& map : payload.maps)
+		for (std::uint32_t i = 0; i < 32; ++i)
+			map[i] = Point{static_cast<std::int32_t>(i), std::int64_t{i} << 40};
+	return payload;
+}
 
-struct Another
-{
-  Another() = default;
+} // namespace -------------------------------------------------------------------------------------
 
-  Another( bool )
-  {
-    for( uint32_t i = 0; i < AnotherCount; ++i )
-      data[i] = Data2( i, i+1 );
-  }
+/// Usage: portability_test <save | load | remove> <bits>
+int main(int argc, char** argv) {
+	if (argc != 3) {
+		std::cerr << "Usage: " << argv[0] << " <save | load | remove> <bits>\n";
+		return 2;
+	}
 
-  std::map<std::uint32_t, Data2> data;
+	const std::string_view command = argv[1];
+	std::cerr << "Portability test: " << command << ", " << argv[2] << " bit\n";
 
-  template <class Archive>
-  void serialize( Archive & ar )
-  {
-    ar( data );
-  }
+	// Two archives back to back: native byte order, then the foreign one
+	if (command == "save") {
+		std::ofstream os(data_file, std::ios::binary);
+		vide::PortableBinaryOutputArchive{os}(expected_payload());
+		vide::PortableBinaryOutputArchive{os, foreign_order}(expected_payload());
+		return os ? 0 : 1;
+	}
 
-  bool operator==( Another const & other ) const
-  {
-    auto iter  = data.begin();
-    auto oiter = other.data.begin();
-    for( ; iter != data.end(); ++iter, ++oiter )
-    {
-      if( !(iter->second == oiter->second) )
-      {
-        std::cerr << "Data mismatch at i=" << iter->first << std::endl;
-        return false;
-      }
-    }
+	if (command == "load") {
+		std::ifstream is(data_file, std::ios::binary);
+		for (const auto* order : {"native", "foreign"}) {
+			if (vide::PortableBinaryInputArchive{is}.load<Payload>() != expected_payload()) {
+				std::cerr << "Data saved in the " << order << " byte order loaded differently\n";
+				return 1;
+			}
+		}
+		return 0;
+	}
 
-    return true;
-  }
-};
+	if (command == "remove")
+		return std::remove(data_file) == 0 ? 0 : 1;
 
-int main( int, char ** argv )
-{
-  std::vector<Another> vec_o;
-  for( int i = 0; i < 5; ++i )
-    vec_o.emplace_back( true );
-
-  auto data_o = std::make_shared<Data>( 33, 64 );
-  int32_t int_o = 7;
-
-  std::cerr << "Portability test: " << argv[2] << "bit" << std::endl;
-
-  if( std::string(argv[1]) == "load" )
-  {
-    std::ifstream is("portable.vide", std::ios::binary);
-    vide::PortableBinaryInputArchive ar( is );
-
-    std::vector<Another> vec_i;
-    std::shared_ptr<Data> data_i;
-    int32_t int_i;
-
-    ar( int_i );
-
-    if( int_i != int_o )
-    {
-      std::cerr << "in " << int_i << ", out: " << int_o << std::endl;
-      return -1;
-    }
-
-    ar( vec_i );
-    ar( data_i );
-
-    if( vec_i != vec_o )
-    {
-      std::cerr << "Input vector did not equal output vector" << std::endl;
-      return -1;
-    }
-
-    if( !(*data_i == *data_o) )
-    {
-      std::cerr << "Data did not match" << std::endl;
-      return -1;
-    }
-  }
-  else if( std::string(argv[1]) == "save" )
-  {
-    std::ofstream os("portable.vide", std::ios::binary);
-    vide::PortableBinaryOutputArchive ar( os );
-
-    ar( int_o );
-    ar( vec_o );
-    ar( data_o );
-  }
-  else // clean
-  {
-    std::remove( "portable.vide" );
-  }
-
-  return 0;
+	std::cerr << "Unknown command: " << command << "\n";
+	return 2;
 }

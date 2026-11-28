@@ -15,7 +15,8 @@ serialized output are breaking changes.
   - `serializer.hpp` - `vide::serializer<T>`, the only serialization entry point: specializations for non-intrusive
     types, the primary template forwards to the member shapes (`serialize`, `save`/`load`, `*_minimal`, each optionally
     versioned). No free-function serializers, no ADL lookup
-  - `archives/` - `binary`, `portable_binary`, `json`, `xml`, `proxy_archive`
+  - `archives/` - `binary`, `portable_binary`, `json`, `xml`, `proxy_archive`; the two binary formats share the stream
+    access of `details/binary_stream.hpp`
   - `types/` - serializers for std (`std_*.hpp`), boost flat containers, smart pointers (`memory.hpp`), polymorphism,
     enums, `reflection.hpp`
   - `details/` - internals: traits, validation, polymorphic registry, helpers

@@ -2,6 +2,7 @@
 #   // Expected: <regex>        matched with the ANSI color escapes removed, so passes with colors on or off
 #   // Expected raw: <regex>    matched against the output as is, escapes included
 # Every line must match, the build must fail, and with a single error: follow-up errors bury the message
+# The build output is echoed as it runs, pass or fail; "ctest -V" shows it for passing tests too
 # Usage: cmake -DSOURCE=<file.cpp> -DTARGET=<target> -DBINARY_DIR=<build tree> -DCONFIG=<config> -P run_compile_fail.cmake
 
 # Ninja strips color escapes from output that is not a terminal, the raw expectations need them kept
@@ -10,6 +11,8 @@ execute_process(
 		COMMAND ${CMAKE_COMMAND} --build ${BINARY_DIR} --target ${TARGET} --config ${CONFIG}
 		OUTPUT_VARIABLE raw_output
 		ERROR_VARIABLE raw_output
+		ECHO_OUTPUT_VARIABLE
+		ECHO_ERROR_VARIABLE
 		RESULT_VARIABLE build_result)
 
 string(ASCII 27 escape)
@@ -71,6 +74,5 @@ if (expected_count EQUAL 0)
 endif ()
 
 if (NOT failures STREQUAL "")
-	message("${raw_output}")
 	message(FATAL_ERROR "Compile-fail test ${TARGET} failed:${failures}")
 endif ()

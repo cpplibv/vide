@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # GitHub hosted runners: 4 cores, 16 GB; one compile peaks around 1.5 GB
+  JOBS: 4
+
+jobs:
+  linux:
+    name: Linux GCC (${{ matrix.build-type }})
+    runs-on: ubuntu-latest
+    # Arch ships the newest GCC; 16 is the first with -freflection
+    container: archlinux:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build-type: [Dev, Release]
+    steps:
+      - name: Install toolchain
+        run: pacman -Syu --noconfirm --needed gcc cmake ninja lld boost git
+      - uses: actions/checkout@v5
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build-type }} -DCMAKE_LINKER_TYPE=LLD
+      - name: Build
+        run: cmake --build build --parallel "$JOBS"
+      - name: Test
+        run: ctest --test-dir build --parallel "$JOBS" --output-on-failure
+
+  windows:
+    name: Windows MinGW GCC (Dev)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Keep LF line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: gcc:p cmake:p ninja:p lld:p boost:p
+      - uses: actions/checkout@v5
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Dev -DCMAKE_LINKER_TYPE=LLD
+      - name: Build
+        run: cmake --build build --parallel "$JOBS"
+      - name: Test
+        run: ctest --test-dir build --parallel "$JOBS" --output-on-failure
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install toolchain
+        run: pacman -Syu --noconfirm --needed gcc cmake ninja lld boost git gcovr
+      - uses: actions/checkout@v5
+      - name: Build, test and report
+        run: cicd/coverage.sh build/coverage build/coverage-report
+      - name: Summary
+        run: cat build/coverage-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: build/coverage-report
+
+  docs:
+    name: Doxygen
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install toolchain
+        run: pacman -Syu --noconfirm --needed gcc cmake ninja doxygen git
+      - uses: actions/checkout@v5
+      - name: Generate
+        run: cicd/docs.sh build/doc build/doc-html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs
+          path: build/doc-html
+
+  # Site layout: the Doxygen reference at the root, the coverage report under coverage/
+  pages:
+    name: Publish to GitHub Pages
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: [coverage, docs]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs
+          path: site
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage
+          path: site/coverage
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

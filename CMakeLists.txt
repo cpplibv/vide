@@ -7,6 +7,7 @@ option(VIDE_BUILD_SANDBOX "Build sandbox examples" ${PROJECT_IS_TOP_LEVEL})
 option(VIDE_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
 option(VIDE_INSTALL "Generate the install target" ${PROJECT_IS_TOP_LEVEL})
 option(VIDE_JUST_INSTALL "Don't do anything besides installing the library" OFF)
+option(VIDE_COVERAGE "Instrument tests and sandbox for gcov coverage (GCC, top level only)" OFF)
 
 # --- Library --------------------------------------------------------------------------------------
 
@@ -65,6 +66,12 @@ if (PROJECT_IS_TOP_LEVEL)
 	)
 	# Executables only; -static on a shared library breaks its link
 	add_link_options("$<$<AND:$<CONFIG:Release>,$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>>:-static>")
+
+	if (VIDE_COVERAGE)
+		# Atomic counters: some tests run threads
+		add_compile_options(--coverage -fprofile-update=atomic)
+		add_link_options(--coverage)
+	endif ()
 
 	set(vide_gnu_warnings
 			-Wall

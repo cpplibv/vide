@@ -1,32 +1,36 @@
 /**
-\mainpage vide code documentation
+\mainpage vide API reference
 
 \tableofcontents
 
-Code level documentation of vide. For usage, see the <a href="https://github.com/cpplibv/vide#readme">README</a>.
+Code level documentation of vide, generated from its headers. Usage, examples, the migration guide and the
+change log are in the <a href="https://github.com/cpplibv/vide#readme">README</a>.
 
-\section modules Browse modules
+\section entry_points Entry points
 
-The <a href="modules.html">modules</a> page groups the code by functionality. Code under the <i>internal</i>
-module is of no interest to users.
+- vide::serializer - the only serialization entry point; specialize it for types you cannot modify
+- vide/archives/ - the archives: binary, portable binary, JSON, XML and the proxy archive base
+- vide/types/ - serializers of the standard library, boost flat containers, smart pointers, polymorphism, enums
+  and reflection
+- vide/macros.hpp - user overridable configuration
 
-\section files Browse files
+\section browse Browse
 
-The <a href="files.html">files</a> page lists every file of vide.
+- <a href="topics.html">Topics</a> group parts of the code by functionality
+- <a href="annotated.html">Classes</a> and <a href="files.html">Files</a> list everything; code in the
+  vide::detail namespace and under vide/details/ is internal
+- <a href="coverage/index.html">Coverage</a> of the unit tests, on the published site only
 */
 
   /*! \defgroup Access Access Control
-      Gives vide access to private serialization functions and constructors. */
+      Gives vide access to private serialization functions and constructors */
 
   /*! \defgroup Utility Utility Functionality
       Exceptions, configuration macros and other utilities */
 
   /*! \defgroup TypeSupport Support for Serializing Various Types
-      Serializers shipped with vide: most of the standard library and a few others. */
+      Serializers shipped with vide: most of the standard library and a few others */
 
   /*! \defgroup STLSupport Standard Library Support
-      Serializers for types of the C++ standard library.
+      Serializers for types of the C++ standard library
       \ingroup TypeSupport */
-
-  /*! \defgroup Internal Internal Functionality
-      Classes and functions critical for the operation of vide, but of no interest to users */

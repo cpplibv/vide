@@ -28,7 +28,11 @@ serialized output are breaking changes.
 - `cmake/CPM.cmake` - CPM bootstrap; fetches doctest when tests are built, and Boost headers if no installed Boost is
   found and vide is the top level project (set `CPM_SOURCE_CACHE` to reuse downloads)
 - `sandbox/` - example and experiment programs, also built by default
-- `doc/` - Doxygen setup; built only when Doxygen is found
+- `doc/` - Doxygen setup (`doc` target, only when Doxygen is found); `DoxygenLayout.xml` is the stock layout of
+  `doxygen -l` with a custom navigation bar, regenerate it on Doxygen upgrades. Doxygen warnings are errors
+- `cicd/` - `coverage.sh` and `docs.sh`; used by CI, run the same locally
+- `.github/workflows/ci.yml` - CI: Linux GCC (Arch container) and Windows MinGW (MSYS2) build and test, coverage,
+  Doxygen; on the default branch the reference and the coverage report go to GitHub Pages
 - `README.md` - user docs and the change log
 
 ## Build and test
@@ -38,12 +42,15 @@ Requires GCC 16+ (`-freflection` is always on), CMake 3.24+, Ninja. Build types:
 
 ```sh
 cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=DEV -DCMAKE_LINKER_TYPE=LLD
-ninja -C build/dev -j 4
+ninja -C build/dev -j 8
 ctest --test-dir build/dev -j 8 --output-on-failure
 ```
 
 - Always link with LLD (`-DCMAKE_LINKER_TYPE=LLD`)
-- One compile peaks around 1.5 GB of RAM; size `-j` to the machine, not the core count. A full build is ~110 targets
+- Coverage: `cicd/coverage.sh [build-dir] [report-dir]` (needs gcovr), a Debug build with `-DVIDE_COVERAGE=ON`;
+  report in `build/coverage/report/index.html`
+- API reference: `cicd/docs.sh` or the `doc` target; output in `build/doc/doc/html`
+- One compile peaks around 1.0 GB of RAM; size `-j` to the machine, not the core count. A full build is ~110 targets
 - Every public header is compiled standalone (`VERIFY_INTERFACE_HEADER_SETS`), so each header must include what it uses
 - Strict warning set (see `CMakeLists.txt`); new code should build warning free
 - Must work on both Windows (MinGW) and Linux. Classic trap: `int64_t` is `long` on Linux and `long long` on

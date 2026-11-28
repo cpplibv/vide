@@ -110,7 +110,7 @@ namespace vide { // ------------------------------------------------------------
 /// @endcode
 template <typename T>
 struct serializer : copy_class_version_of<T> {
-	/// A specialization serializer<T> deriving from serializer<U> inherits `default_for = U` here,
+	/// A specialization `serializer<T>` deriving from `serializer<U>` inherits `default_for = U` here,
 	/// so it is not mistaken for the default
 	using default_for = T;
 };

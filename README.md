@@ -9,6 +9,9 @@ Fast, hardened against malicious input, easy to extend and free of external depe
 ![header-only](https://img.shields.io/badge/header--only-yes-brightgreen)
 ![version](https://img.shields.io/badge/version-4.0.0--experimental-orange)
 ![license](https://img.shields.io/badge/license-BSD--3--Clause-lightgrey)
+[![CI](https://github.com/cpplibv/vide/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/cpplibv/vide/actions/workflows/ci.yml)
+[![API reference](https://img.shields.io/badge/docs-doxygen-blue)](https://cpplibv.github.io/vide/)
+[![coverage](https://img.shields.io/badge/coverage-report-blue)](https://cpplibv.github.io/vide/coverage/)
 
 > [!WARNING]
 > **v4.0.0 is experimental.** It reworks the serialization entry point and the archive internals.
@@ -707,6 +710,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Build: `CMAKE_COLOR_DIAGNOSTICS` replaces `VIDE_FORCE_COLORED_OUTPUT`, `CMAKE_LINKER_TYPE` replaces `VIDE_ALTERNATIVE_LINKER`
 - Build: `VIDE_SKIP_PERFORMANCE_COMPARISON` becomes the opt-in `VIDE_BUILD_PERFORMANCE_COMPARISON`; new opt-in `VIDE_BUILD_PORTABILITY_TEST`
 - Build: Package files install to `share/cmake/vide`; the default build type is only set when vide is the top level project
+- Build: New `VIDE_COVERAGE` option; the `update-doc` target is removed
 
 ### 3.1.0
 

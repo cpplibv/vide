@@ -99,7 +99,7 @@ public:
 		/// Digits after the decimal point of floating point values, cut off past it. The default keeps every digit:
 		/// the shortest text that loads back exactly
 		int max_decimal_places = Writer::kDefaultMaxDecimalPlaces;
-		/// ' ', '\t', '\n' or '\r'
+		/// `' '`, `'\t'`, `'\n'` or `'\r'`
 		char indent_char = ' ';
 		/// Repeats of indent_char per level; 0 still puts every value on a line of its own
 		unsigned indent_length = 4;

@@ -4,12 +4,12 @@
 
 #include <vide/access.hpp>
 #include <vide/details/diagnostic.hpp>
-#include <vide/details/function_ref.hpp>
 #include <vide/details/polymorphic_helper.hpp>
 #include <vide/details/util.hpp>
 #include <vide/exception.hpp>
 #include <vide/macros.hpp>
 #include <vide/serializer.hpp>
+#include <vide/smart_ptr_traits.hpp>
 #include <vide/traits/underlying_archive.hpp>
 
 #include <algorithm>
@@ -333,25 +333,33 @@ struct PolymorphicRegistry {
 class InputArchiveBase;
 class OutputArchiveBase;
 
+/// A new T and its loadingType subobject. Archive independent on purpose: one instance per type
+template <class T>
+polymorphic_detail::InputSerializers::Constructed polymorphicConstruct(const std::type_info& loadingType) {
+	auto object = std::unique_ptr<T>(access::construct<T>());
+	void* element = polymorphicUpcast<T>(object.get(), loadingType);
+	return {object.release(), element};
+}
+
+template <class T>
+std::shared_ptr<void> polymorphicMakeShared() {
+	return smart_ptr_traits<std::shared_ptr<T>>::make();
+}
+
 /// Registers the load of T through Archive, constructed at startup
 template <class Archive, class T>
 struct InputBindingCreator {
 	InputBindingCreator() {
 		polymorphic_detail::InputSerializers serializers;
 
+		serializers.objectType = util::object_type<T>;
 		serializers.upcast = &polymorphicUpcast<T>;
-		serializers.generic_ptr =
-				+[](void* arPtr, const std::type_info& loadingType, function_ref<void(void*, void*, const util::ObjectType&)> registerFn) {
-					Archive& ar = *static_cast<Archive*>(arPtr);
-					using NonConstT = std::remove_const_t<T>;
-					// Place the heap allocated object into a unique_ptr for the duration of the deserialization
-					auto objectGuard = std::unique_ptr<NonConstT>(access::construct<NonConstT>());
-					auto* objectAddress = objectGuard.get();
-					registerFn(objectAddress, polymorphicUpcast<T>(objectAddress, loadingType), util::object_type<T>);
-					objectGuard.release(); // Once registerFn completes the pointer has a new owner, release it here
-
-					ar.nvp("data", *objectAddress);
-				};
+		serializers.construct = &polymorphicConstruct<T>;
+		serializers.makeShared = &polymorphicMakeShared<T>;
+		serializers.load = +[](void* arPtr, void* object) {
+			Archive& ar = *static_cast<Archive*>(arPtr);
+			ar.nvp("data", *static_cast<T*>(object));
+		};
 
 		PolymorphicRegistry::addInput(typeid(Archive), typeid(T), polymorphic_name<T>, serializers);
 	}
@@ -377,12 +385,11 @@ struct OutputBindingCreator {
 		polymorphic_detail::OutputSerializers serializers;
 
 		serializers.downcast = &polymorphicDowncast<T>;
-		serializers.generic_ptr =
-				+[](void* arPtr, const void* objectAddress) {
-					Archive& ar = *static_cast<Archive*>(arPtr);
-					writeMetadata(ar);
-					ar.nvp("data", *static_cast<const T*>(objectAddress));
-				};
+		serializers.save = +[](void* arPtr, const void* object) {
+			Archive& ar = *static_cast<Archive*>(arPtr);
+			writeMetadata(ar);
+			ar.nvp("data", *static_cast<const T*>(object));
+		};
 
 		PolymorphicRegistry::addOutput(typeid(Archive), typeid(T), polymorphic_name<T>, serializers);
 	}

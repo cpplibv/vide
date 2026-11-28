@@ -2,14 +2,7 @@
 
 #pragma once
 
-#include <cstdint>
-#include <string>
-#include <type_traits>
-#include <typeindex>
-#include <typeinfo>
-
-#include <vide/details/util.hpp>
-#include <vide/exception.hpp>
+#include <vide/smart_ptr_traits.hpp>
 #include <vide/types/polymorphic.hpp>
 
 #include "my_intrusive_ptr.hpp"
@@ -17,130 +10,13 @@
 
 
 template <class T>
-		requires (std::is_polymorphic_v<T>)
-struct vide::serializer<my::intrusive_ptr<T>> {
-	template <class Archive>
-	static void serialize(Archive& ar, my::intrusive_ptr<T>& var, std::uint32_t) {
-		if constexpr (Archive::is_output) {
-			if (!var) {
-				ar.nvp("ref", std::uint32_t{0});
-				return;
-			}
+struct vide::smart_ptr_traits<my::intrusive_ptr<T>> {
+	using element_type = T;
+	static constexpr bool shared = true;
+	static constexpr const SmartPtrTag& tag = my::type_tag_my_intrusive_ptr;
 
-			const std::type_info& objectType = typeid(*var);
-			static const std::type_info& savingType = typeid(T);
-
-			// objectType can never match savingType if T is abstract (can't have an instance of an abstract class)
-			if constexpr (!std::is_abstract_v<T>) {
-				if (objectType == savingType) {
-					// Matching type_info means this pointer does not need to be cast with our polymorphic machinery
-					// as the current T (static type) matched the variable real (dynamic) type. We indicate this with
-					// a zero as polymorphic_id.
-					const auto objectAddress = var.get();
-					const auto [stored, ref, new_] = ar.registerSmartPointer(objectAddress);
-					ar.nvp("ref", ref);
-					if (!new_)
-						return;
-
-					stored.assign(var);
-					ar.nvp("polymorphic_id", vide::polymorphic_id_t{0});
-					ar.nvp("data", *var);
-					return;
-				}
-			}
-
-			const auto& serializers = vide::polymorphic_detail::getPolymorphicOutputSerializers(
-					typeid(vide::underlying_archive_t<Archive>), vide::util::type_name<Archive>, objectType, std::is_abstract_v<T>);
-			const auto objectAddress = serializers.downcast(var.get(), savingType);
-			const auto [stored, ref, new_] = ar.registerSmartPointer(objectAddress);
-
-			ar.nvp("ref", ref);
-			if (!new_)
-				return;
-
-			stored.assign(var); // Aliasing constructor
-			serializers.generic_ptr(&to_underlying_ar(ar), objectAddress);
-		} else {
-			using NonConstT = std::remove_const_t<T>;
-			static const std::type_info& loadingType = typeid(T);
-
-			std::uint32_t ref;
-			ar.nvp("ref", ref);
-			if (ref == 0) {
-				var = nullptr;
-				return;
-			}
-
-			struct Storage {
-				void* objectAddress;
-				my::intrusive_ptr<NonConstT> owner;
-			};
-
-			const auto [stored, new_] = ar.registerSmartPointer(ref);
-			if (new_) {
-				vide::polymorphic_id_t polymorphic_id;
-				ar.nvp("polymorphic_id", polymorphic_id);
-
-				if (polymorphic_id == 0) {
-					// Zero polymorphic_id means this pointer does not need to be cast with our polymorphic machinery
-					// as the current T (static type) matched the variable real (dynamic) type
-
-					if constexpr (std::is_abstract_v<T> || !vide::traits::is_default_constructible<T>) {
-						// This case is for when we can't actually construct the shared pointer. Normally this would be caught
-						// as the pointer itself is serialized, but since this is a polymorphic pointer, if we tried to serialize
-						// the pointer we'd end up back here recursively.  So we have to catch the error here as well, if
-						// this was a polymorphic type serialized by its proper pointer type
-						throw vide::Exception("Cannot load a polymorphic type '" + std::string(vide::util::type_name<T>) + "' that is not default constructable");
-					} else {
-						my::intrusive_ptr<NonConstT> ptr(::vide::access::construct<NonConstT>());
-						NonConstT* objectAddress = ptr.get();
-						var = ptr;
-						stored.assign(Storage{objectAddress, std::move(ptr)}, vide::util::object_type<T>, &my::type_tag_my_intrusive_ptr,
-								&vide::detail::polymorphicUpcast<NonConstT>);
-						ar.nvp("data", *objectAddress);
-						return;
-					}
-				} else {
-					auto [serializers, newType] = ar.registerPolymorphicType(polymorphic_id);
-					if (newType) {
-						std::string polymorphic_name;
-						ar.nvp("polymorphic_name", polymorphic_name);
-						serializers = vide::polymorphic_detail::getPolymorphicInputSerializer(ar, polymorphic_name);
-					}
-
-					serializers.generic_ptr(&to_underlying_ar(ar), loadingType, [&](void* objectAddress, void* varPtr, const vide::util::ObjectType& objectType) {
-						// Info and upcast must be set before the actual serialization
-						// registerFn takes ownership of the loaded pointer
-						// We create the shared_ptr by pointing it to varPtr, but with aliasing constructor we store
-						// the real (most downcasted / dynamic type) ptr.
-						auto ptr = my::intrusive_ptr<NonConstT>(static_cast<NonConstT*>(varPtr));
-						var = ptr;
-						stored.assign(Storage{objectAddress, std::move(ptr)}, objectType, &my::type_tag_my_intrusive_ptr, serializers.upcast);
-					});
-					return;
-				}
-			}
-
-			if (stored.pointerType != &my::type_tag_my_intrusive_ptr)
-				throw vide::Exception(
-						"Type mismatch. Polymorphic pointer type '" + std::string(my::type_tag_my_intrusive_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as a different '" +
-						std::string(stored.pointerType->name) + "' pointer type.");
-
-			if (stored.objectType == vide::util::object_type<T>) {
-				Storage tmp;
-				stored.copyTo(&tmp);
-				var = tmp.owner;
-			} else {
-				if (stored.upcast == nullptr)
-					throw vide::Exception(
-							"Type mismatch. Polymorphic '" + std::string(my::type_tag_my_intrusive_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as non-polymorphic type '" +
-							std::string(stored.objectType.name) + "', but now it is requested as polymorphic type '" + std::string(vide::util::type_name<T>) + "'.");
-
-				Storage tmp;
-				stored.copyTo(&tmp);
-				var = my::intrusive_ptr<T>(static_cast<NonConstT*>(stored.upcast(tmp.objectAddress, loadingType)));
-			}
-		}
+	static my::intrusive_ptr<T> adopt(T* element) {
+		return my::intrusive_ptr<T>(element);
 	}
 };
 

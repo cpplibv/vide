@@ -3,36 +3,17 @@
 #pragma once
 
 #include <vide/access.hpp>
-#include <vide/details/diagnostic.hpp>
 #include <vide/details/util.hpp>
-#include <vide/exception.hpp>
 #include <vide/serializer.hpp>
 #include <vide/smart_ptr_tag.hpp>
+#include <vide/smart_ptr_traits.hpp>
 
 #include <cstdint>
 #include <memory>
-#include <string_view>
 #include <type_traits>
 
 
-namespace vide::detail { // ------------------------------------------------------------------------
-
-template <class T, class D>
-consteval std::string_view custom_deleter_load_message() {
-	return diagnostic_message(
-			"    ERROR: Vide cannot load [" + diagnostic_name<std::unique_ptr<T, D>>() + "]: it creates the object with new, which only\n"
-			"    std::default_delete releases. Specialize vide::serializer for this pointer to load it through its own allocation.\n");
-}
-
-/// The only deleter matching the new of a loaded object
-template <class T, class D>
-inline constexpr bool loadable_deleter = std::is_same_v<D, std::default_delete<T>>;
-
-} // namespace vide::detail ------------------------------------------------------------------------
-
 namespace vide { // --------------------------------------------------------------------------------
-
-constexpr inline SmartPtrTag type_tag_std_shared_ptr{"std::shared_ptr"};
 
 template <class T>
 		requires (!std::is_polymorphic_v<T>)
@@ -62,29 +43,15 @@ struct serializer<std::shared_ptr<T>> {
 
 			const auto [stored, new_] = ar.registerSmartPointer(ref);
 			if (new_) {
-				using NonConstT = std::remove_const_t<T>;
-				// TODO P2: switch to make_shared_for_overwrite
-				//		auto realPtr = std::make_shared<Storage<NonConstT>>();
-				//		::vide::access::construct<T>(realPtr.get());
-				//		auto ptr = std::shared_ptr<NonConstT>(realPtr, reinterpret_cast<NonConstT>(realPtr.get().data));
-				std::shared_ptr<NonConstT> ptr(::vide::access::construct<NonConstT>());
-				NonConstT* objectAddress = ptr.get();
+				auto ptr = smart_ptr_traits<std::shared_ptr<T>>::make();
+				auto* objectAddress = ptr.get();
 				stored.assign(ptr, util::object_type<T>, &type_tag_std_shared_ptr);
 				var = std::move(ptr);
 				ar.nvp("data", *objectAddress);
 				return;
 			}
 
-			if (stored.pointerType != &type_tag_std_shared_ptr)
-				throw Exception(
-						"Type mismatch. Non-polymorphic pointer type '" + std::string(type_tag_std_shared_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as a different '" +
-						std::string(stored.pointerType->name) + "' pointer type.");
-
-			if (stored.objectType != util::object_type<T>) // This check also handles any polymorphic mismatch
-				throw Exception(
-						"Type mismatch. Non-polymorphic '" + std::string(type_tag_std_shared_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as type '" +
-						std::string(stored.objectType.name) + "' is now requested as type '" + std::string(util::type_name<T>) + "'.");
-
+			stored.checkLoaded(ref, util::object_type<T>, type_tag_std_shared_ptr);
 			stored.copyTo(&var);
 		}
 	}

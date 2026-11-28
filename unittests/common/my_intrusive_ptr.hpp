@@ -3,12 +3,10 @@
 #pragma once
 
 #include <cstdint>
-#include <string>
 #include <type_traits>
 
 #include <vide/access.hpp>
 #include <vide/details/util.hpp>
-#include <vide/exception.hpp>
 #include <vide/serializer.hpp>
 #include <vide/smart_ptr_tag.hpp>
 
@@ -171,16 +169,7 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 				return;
 			}
 
-			if (stored.pointerType != &my::type_tag_my_intrusive_ptr)
-				throw vide::Exception(
-						"Type mismatch. Non-polymorphic pointer type '" + std::string(my::type_tag_my_intrusive_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as a different '" +
-						std::string(stored.pointerType->name) + "' pointer type.");
-
-			if (stored.objectType != vide::util::object_type<T>) // This check also handles any polymorphic mismatch
-				throw vide::Exception(
-						"Type mismatch. Non-polymorphic '" + std::string(my::type_tag_my_intrusive_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as type '" +
-						std::string(stored.objectType.name) + "' is now requested as type '" + std::string(vide::util::type_name<T>) + "'.");
-
+			stored.checkLoaded(ref, vide::util::object_type<T>, my::type_tag_my_intrusive_ptr);
 			stored.copyTo(&var);
 		}
 	}

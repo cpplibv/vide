@@ -627,7 +627,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: `[[=vide::reflect]]` on the class replaces `using serialize_enable_reflection = void` for reflection based serialization, and derived classes no longer inherit it
 - Breaking: Custom smart pointer serializers pass `vide::util::object_type<T>` to `StoredInputPointer::assign` instead of `typeid(T)`; `vide::util::type_name<T>` replaces `vide::util::demangledName<T>()`
 - Breaking: Remove `VIDE_REGISTER_POLYMORPHIC_RELATION`; a registered type converts to its public bases without `base_class` calls or relations
-- Breaking: Custom smart pointer serializers pass `vide::detail::polymorphicUpcast<T>` to `StoredInputPointer::assign` and look up bindings with `vide::polymorphic_detail::getPolymorphicOutputSerializers`; `vide::detail::PolymorphicCasters` and `getBindingMapOutput` are removed
+- Breaking: Custom smart pointers to polymorphic types specialize `vide::smart_ptr_traits` instead of `vide::serializer`; `vide::detail::PolymorphicCasters` and `getBindingMapOutput` are removed
 - Breaking: `VIDE_REGISTER_TYPE` stores the qualified name of the type instead of the macro argument as written, which changes the data of types registered through an alias, without full qualification or inside an inline namespace
 - Breaking: Template specializations, local types and types in unnamed namespaces need `VIDE_REGISTER_TYPE_WITH_NAME`
 - Breaking: `VIDE_REGISTER_TYPE_WITH_NAME(Name, Type)` takes the name first, so the type may contain commas
@@ -661,6 +661,9 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Fix: `ar.ranged()` is available on output archives
 - Add: Saving or loading a polymorphic type throws when another type is registered under the same name
 - Fix: A shared pointer load that threw (unknown polymorphic type name, ...) failed an assertion in debug builds
+- Fix: A polymorphic smart pointer keeps its previous value when loading it throws
+- Fix: Objects loaded through a `std::shared_ptr` to a polymorphic base connect their `enable_shared_from_this`
+- Improve: A loaded `std::shared_ptr` object shares one allocation with its control block
 - Fix: Saving a container with more elements than `VIDE_SIZE_TYPE` holds throws instead of storing a truncated size
 - Fix: Possible hash collision between registered class versions
 - Fix: `long long` and `unsigned long long` JSON deserialization on Linux

@@ -247,7 +247,7 @@ public:
 	// Template and VIDE_NOINLINE solely for compile time
 	template <class = void>
 	VIDE_NOINLINE RegisterPolymorphicTypeResult registerPolymorphicType(polymorphic_id_t polymorphic_id) {
-		auto r = polymorphicTypeMap.emplace(polymorphic_id, polymorphic_detail::InputSerializers{nullptr, nullptr});
+		auto r = polymorphicTypeMap.emplace(polymorphic_id, polymorphic_detail::InputSerializers{});
 		return {r.first->second, r.second};
 	}
 

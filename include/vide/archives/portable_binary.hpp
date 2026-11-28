@@ -130,7 +130,7 @@ public:
 	}
 
 	/// Bytes left unread in the input, see validate_read_size()
-	[[nodiscard]] inline std::size_t maximumBinaryReadSize() const {
+	[[nodiscard]] inline std::size_t unread_bytes() const {
 		return reader.remaining();
 	}
 

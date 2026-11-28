@@ -546,6 +546,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - `PortableBinaryOutputArchive::Options::BigEndian()` becomes `std::endian::big`, `LittleEndian()` `std::endian::little`;
   `PortableBinaryInputArchive` takes no options
 - `saveBinary(data, bytes)` and `loadBinary(data, bytes)` of the binary archives become `ar.binary_data(data, size)`
+- Custom binary input archives rename `maximumBinaryReadSize()` to `unread_bytes()`
 
 ## Roadmap
 
@@ -583,6 +584,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: `PortableBinaryOutputArchive` takes its byte order as `std::endian` instead of `Options`
 - Breaking: `PortableBinaryInputArchive` takes no `Options` and always loads into the native byte order
 - Breaking: Remove `saveBinary` and `loadBinary` from the binary archives; `ar.binary_data(data, size)` replaces them
+- Breaking: Rename `maximumBinaryReadSize()` of the binary input archives to `unread_bytes()`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations

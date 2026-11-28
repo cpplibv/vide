@@ -81,9 +81,9 @@ TEST_CASE_TEMPLATE("binary streams", Ar, VIDE_BINARY_ARCHIVES) {
 		std::istringstream is("prefix" + data);
 		is.seekg(6);
 		typename Ar::input ar(is);
-		CHECK_EQ(ar.maximumBinaryReadSize(), sizeof(value));
+		CHECK_EQ(ar.unread_bytes(), sizeof(value));
 		CHECK_EQ(ar.template load<std::uint32_t>(), value);
-		CHECK_EQ(ar.maximumBinaryReadSize(), 0);
+		CHECK_EQ(ar.unread_bytes(), 0);
 	}
 
 	SUBCASE("validate_read_size bounds the request by the unread input") {

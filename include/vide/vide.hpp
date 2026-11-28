@@ -501,11 +501,11 @@ public:
 	}
 
 	/// Throws unless numElements of T fit the unread input, before resizing for a binary_data() load.
-	/// maximumBinaryReadSize() of the archive reports the unread bytes
+	/// unread_bytes() of the archive reports them
 	template <typename T> requires is_binary_archive
 	inline void validate_read_size(size_type numElements) {
 		const auto requestedBytes = numElements * sizeof(T);
-		if (requestedBytes > static_cast<ArchiveType&>(*this).maximumBinaryReadSize())
+		if (requestedBytes > static_cast<ArchiveType&>(*this).unread_bytes())
 			throw Exception("Read size validation of " + std::to_string(requestedBytes) + " bytes failed.");
 	}
 

@@ -182,8 +182,8 @@ public:
 		ar.template validate_read_size<T>(numElements);
 	}
 
-	[[nodiscard]] inline std::size_t maximumBinaryReadSize() const requires (is_input && is_binary_archive) {
-		return ar.maximumBinaryReadSize();
+	[[nodiscard]] inline std::size_t unread_bytes() const requires (is_input && is_binary_archive) {
+		return ar.unread_bytes();
 	}
 
 public:

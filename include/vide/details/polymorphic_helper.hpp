@@ -19,4 +19,13 @@ struct InputSerializers {
 	GenericSerializer generic_ptr;
 };
 
+struct OutputSerializers {
+	/// From the saving type (a base) to the registered type
+	using DowncastFn = const void*(*)(const void* base, const std::type_info& savingType);
+	using GenericSerializer = void(*)(void* arPtr, const void* objectAddress);
+
+	DowncastFn downcast;
+	GenericSerializer generic_ptr;
+};
+
 } // namespace vide::polymorphic_detail ------------------------------------------------------------

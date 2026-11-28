@@ -7,6 +7,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <string_view>
 #include <tuple>
 
 #include <doctest/doctest.h>
@@ -54,6 +55,16 @@ TEST_CASE_TEMPLATE("polymorphic pointer type mismatch", Ar, VIDE_ALL_ARCHIVES) {
 		const std::string data = save<Ar>(std::tuple{pointer, pointer});
 		CHECK_THROWS_WITH_AS((std::ignore = load<Ar, std::tuple<std::shared_ptr<int>, std::shared_ptr<RootSimpleA>>>(data)),
 				doctest::Contains("previously loaded as non-polymorphic type 'int', but now it is requested as polymorphic type 'RootSimpleA'"),
+				vide::Exception);
+	}
+
+	SUBCASE("unknown type name") {
+		std::string data = save<Ar>(std::shared_ptr<RootSimpleA>{std::make_shared<LeafNonFinalA_SimpleA>(init)});
+		const auto name = data.find("LeafNonFinalA_SimpleA");
+		REQUIRE(name != std::string::npos);
+		data[name + std::string_view("LeafNonFinal").size()] = 'X'; // Same length, so binary sizes stay valid
+		CHECK_THROWS_WITH_AS((std::ignore = load<Ar, std::shared_ptr<RootSimpleA>>(data)),
+				doctest::Contains("unregistered polymorphic type: LeafNonFinalX_SimpleA"),
 				vide::Exception);
 	}
 

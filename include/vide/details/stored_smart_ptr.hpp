@@ -75,8 +75,9 @@ public:
 	}
 
 	~StoredInputPointer() {
-		assert(deleteFn != nullptr);
-		deleteFn(storage);
+		// Unassigned when loading threw before the pointer existed (unknown type name, ambiguous base, ...)
+		if (deleteFn != nullptr)
+			deleteFn(storage);
 	}
 };
 

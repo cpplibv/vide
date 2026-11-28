@@ -100,7 +100,6 @@ struct C {
 };
 
 VIDE_REGISTER_TYPE(B)
-VIDE_REGISTER_POLYMORPHIC_RELATION(A, B)
 
 class MemberMinimal {
 public:

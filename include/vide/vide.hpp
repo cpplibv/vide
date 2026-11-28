@@ -37,7 +37,6 @@
 #include <vide/details/archive_base.hpp>
 #include <vide/details/diagnostic.hpp>
 #include <vide/details/polymorphic_helper.hpp>
-#include <vide/details/polymorphic_impl_fwd.hpp>
 #include <vide/details/stored_smart_ptr.hpp>
 #include <vide/details/vide_types.hpp>
 #include <vide/exception.hpp>
@@ -69,20 +68,12 @@ enum Flags {
 	BinaryArchive = 1u << 1u,
 };
 
-// ######################################################################
-//! Registers a specific Archive type with vide
-/*! This registration should be done once per archive.  A good place to
-	put this is immediately following the definition of your archive.
-	Archive registration is only strictly necessary if you wish to
-	support pointers to polymorphic data types.  All archives that
-	come with vide are already registered.
-	@ingroup Internal */
-#define VIDE_REGISTER_ARCHIVE(Archive)                                \
-  namespace vide { namespace detail {                                 \
-  template <class T, class BindingTag>                                  \
-  typename polymorphic_serialization_support<Archive, T>::type          \
-  instantiate_polymorphic_binding( T*, Archive*, BindingTag, adl_tag ); \
-  } } /* end namespaces */
+/// Makes an archive available to polymorphic types registered after this point, right after its definition is a
+/// good place. Only needed for pointers to polymorphic types; the archives of vide are registered
+#define VIDE_REGISTER_ARCHIVE(Archive) \
+	namespace vide::archive_registry { \
+	void registered(Archive*); \
+	} /* namespace vide::archive_registry */
 
 namespace detail {
 

@@ -16,12 +16,6 @@
 #include "serialization_calls.hpp"
 
 
-#define UNREGISTERED_POLYMORPHIC_EXCEPTION(LoadSave, Name, ArName)                                                            \
-	throw vide::Exception("Trying to " LoadSave " an unregistered polymorphic type: " + Name + " with " + ArName + ".\n"      \
-			"Make sure your type is registered with VIDE_REGISTER_TYPE and that the archive "                                 \
-			"you are using was included (and registered with VIDE_REGISTER_ARCHIVE) prior to calling VIDE_REGISTER_TYPE.\n"   \
-			"If your type is already registered and you still see this error, you may need to use VIDE_REGISTER_DYNAMIC_INIT.");
-
 template <class T>
 		requires (std::is_polymorphic_v<T>)
 struct vide::serializer<my::intrusive_ptr<T>> {
@@ -55,16 +49,9 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 				}
 			}
 
-			const auto& bindingMap = vide::detail::getBindingMapOutput<Archive>();
-			auto binding = bindingMap.find(std::type_index(objectType));
-			if (binding == bindingMap.end()) {
-				if constexpr (std::is_abstract_v<T>)
-					UNREGISTERED_POLYMORPHIC_EXCEPTION("save [polymorphic abstract]", vide::util::demangle(objectType.name()), std::string(vide::util::type_name<Archive>))
-				else
-					UNREGISTERED_POLYMORPHIC_EXCEPTION("save [polymorphic not abstract]", vide::util::demangle(objectType.name()), std::string(vide::util::type_name<Archive>))
-			}
-
-			const auto objectAddress = binding->second.downcast(var.get(), savingType);
+			const auto& serializers = vide::polymorphic_detail::getPolymorphicOutputSerializers(
+					typeid(vide::underlying_archive_t<Archive>), vide::util::type_name<Archive>, objectType, std::is_abstract_v<T>);
+			const auto objectAddress = serializers.downcast(var.get(), savingType);
 			const auto [stored, ref, new_] = ar.registerSmartPointer(objectAddress);
 
 			ar.nvp("ref", ref);
@@ -72,7 +59,7 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 				return;
 
 			stored.assign(var); // Aliasing constructor
-			binding->second.generic_ptr(&to_underlying_ar(ar), objectAddress);
+			serializers.generic_ptr(&to_underlying_ar(ar), objectAddress);
 		} else {
 			using NonConstT = std::remove_const_t<T>;
 			static const std::type_info& loadingType = typeid(T);
@@ -109,9 +96,7 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 						NonConstT* objectAddress = ptr.get();
 						var = ptr;
 						stored.assign(Storage{objectAddress, std::move(ptr)}, vide::util::object_type<T>, &my::type_tag_my_intrusive_ptr,
-								+[](void* varPtr, const std::type_info& futureLoadingType) -> void* {
-									return vide::detail::PolymorphicCasters::upcast<NonConstT>(static_cast<NonConstT*>(varPtr), futureLoadingType);
-								});
+								&vide::detail::polymorphicUpcast<NonConstT>);
 						ar.nvp("data", *objectAddress);
 						return;
 					}

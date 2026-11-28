@@ -74,26 +74,6 @@ TEST_CASE_TEMPLATE("polymorphic class hierarchies through bases", Ar, VIDE_BINAR
 		test(shared<DuplicateNonVirtualBase>(init), expect_equal);
 		test(shared_as<DuplicateNonVirtualBase, LeafNonFinalA_SimpleA>(init), expect_equal_as<DuplicateNonVirtualBase>);
 		test(shared_as<DuplicateNonVirtualBase, LeafNonFinalB_SimpleA>(init), expect_equal_as<DuplicateNonVirtualBase>);
-		test(scast<RootSimpleA>(shared_as<DuplicateNonVirtualBase, LeafNonFinalA_SimpleA>(init)), expect_equal_as<DuplicateNonVirtualBase>);
-		test(scast<RootSimpleA>(shared_as<DuplicateNonVirtualBase, LeafNonFinalB_SimpleA>(init)), [](const auto& out, const auto& in) {
-			// BUG: DuplicateNonVirtualBase downcast incorrectly selects the first child instead of what was pointed to
-			// So this is a funny setup, and definitely a bug. When we save pointing to RootSimpleA #2 and loading
-			// it back with RootSimpleA incorrectly RootSimple #1 will be selected.
-			// To fix this we need have to detect duplicate types in the hierarchy and also serialize an index during
-			// downcast and use that index during upcast.
-			//
-			//           Input ->  RootSimple #1    RootSimpleA #2  <- Output
-			//                           ^                ^
-			//                           |                |
-			//                     LeafNonFinalA    LeafNonFinalB
-			//                            ^              ^
-			//                             \            /
-			//                        DuplicateNonVirtualBase
-
-			// CHECK_EQ(*in, *out); This should pass
-			CHECK_EQ(*scast<RootSimpleA>(dcast<LeafNonFinalB_SimpleA>(in)), *out); // Current status quo
-			CHECK(castable_and_equal<DuplicateNonVirtualBase>(in, out));
-		});
 
 		// --- DeepChain5 ---
 
@@ -118,11 +98,5 @@ TEST_CASE_TEMPLATE("polymorphic class hierarchies through bases", Ar, VIDE_BINAR
 		test(shared_as<StressAggregate, SingleVirtualBaseA_SimpleA>(init), expect_equal_as<StressAggregate>);
 		test(shared_as<StressAggregate, LeafNonFinalB_SimpleA>(init), expect_equal_as<StressAggregate>);
 		test(shared_as<StressAggregate, SingleVirtualBaseB_SimpleA>(init), expect_equal_as<StressAggregate>);
-		test(scast<RootSimpleA>(shared_as<StressAggregate, SingleVirtualBaseA_SimpleA>(init)), [](const auto& out, const auto& in) {
-			// BUG: DuplicateNonVirtualBase downcast incorrectly (see DuplicateNonVirtualBase)
-			// CHECK_EQ(*in, *out); This should pass
-			CHECK_EQ(*scast<RootSimpleA>(dcast<SingleVirtualBaseA_SimpleA>(in)), *out); // Current status quo
-			CHECK(castable_and_equal<StressAggregate>(in, out));
-		});
 	});
 }

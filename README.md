@@ -478,11 +478,19 @@ struct Circle : Shape {
 	}
 };
 
-VIDE_REGISTER_TYPE(Circle);
+VIDE_REGISTER_TYPE(Circle)
 ```
 
 A `std::unique_ptr<Shape>` or `std::shared_ptr<Shape>` holding a `Circle` now round trips as a `Circle`.
-`VIDE_REGISTER_TYPE_WITH_NAME` sets a stable name; `VIDE_REGISTER_DYNAMIC_INIT` covers types in shared libraries.
+The casts come from the class hierarchy: any public base works, serialized through `base_class` or not. A base the
+object holds more than once (two non-virtual paths lead to it) cannot be restored to the right subobject; saving or
+loading through a pointer to it throws.
+
+Archives store the type under its qualified name, inline namespaces included (`shapes::v2::Circle`). Template
+specializations, local types and types in unnamed namespaces have no such name and need one of their own:
+`VIDE_REGISTER_TYPE_WITH_NAME("circle", Circle)`, which also keeps the data stable across renames. Register after the
+archive headers: a type binds to the archives registered at that point. `VIDE_REGISTER_DYNAMIC_INIT` covers types
+in shared libraries.
 
 ## Minimal serialization
 
@@ -618,7 +626,15 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: `vide::BinaryData` is templated on the element size instead of the pointer type and holds an element count instead of a byte count
 - Breaking: `[[=vide::reflect]]` on the class replaces `using serialize_enable_reflection = void` for reflection based serialization, and derived classes no longer inherit it
 - Breaking: Custom smart pointer serializers pass `vide::util::object_type<T>` to `StoredInputPointer::assign` instead of `typeid(T)`; `vide::util::type_name<T>` replaces `vide::util::demangledName<T>()`
+- Breaking: Remove `VIDE_REGISTER_POLYMORPHIC_RELATION`; a registered type converts to its public bases without `base_class` calls or relations
+- Breaking: Custom smart pointer serializers pass `vide::detail::polymorphicUpcast<T>` to `StoredInputPointer::assign` and look up bindings with `vide::polymorphic_detail::getPolymorphicOutputSerializers`; `vide::detail::PolymorphicCasters` and `getBindingMapOutput` are removed
+- Breaking: `VIDE_REGISTER_TYPE` stores the qualified name of the type instead of the macro argument as written, which changes the data of types registered through an alias, without full qualification or inside an inline namespace
+- Breaking: Template specializations, local types and types in unnamed namespaces need `VIDE_REGISTER_TYPE_WITH_NAME`
+- Breaking: `VIDE_REGISTER_TYPE_WITH_NAME(Name, Type)` takes the name first, so the type may contain commas
+- Breaking: `VIDE_REGISTER_TYPE` is a compile error for a type without virtual functions, before any archive is registered, or when no registered archive can serialize the type; it used to fail when saving or loading
+- Breaking: Loading a `std::unique_ptr<T, D>` with a deleter other than `std::default_delete<T>` is a compile error; the object came from `new` and was released through `D`
 - Breaking fix: Reflection based serialization includes public base classes, which changes the data of reflected classes with bases; a non-public base is a compile error
+- Breaking fix: Saving or loading a polymorphic pointer through a base the object holds more than once throws; loading bound it to the first such base, whichever one was saved
 - Breaking fix: Portable binary keeps the element order of C arrays saved in the non-native byte order; v3 stored them reversed, so such data loads reversed
 - Breaking: Portable binary always stores big endian (network byte order) and drops the leading byte order marker, which changes its data
 - Breaking: Remove the `Options` of the portable binary archives
@@ -643,6 +659,8 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: `VIDE_DIAGNOSTIC_COLORS=1` colors the type names in compile errors
 - Improve: Exception messages name types without their default template arguments: `std::vector<int>` instead of `std::vector<int, std::allocator<int> >`
 - Fix: `ar.ranged()` is available on output archives
+- Add: Saving or loading a polymorphic type throws when another type is registered under the same name
+- Fix: A shared pointer load that threw (unknown polymorphic type name, ...) failed an assertion in debug builds
 - Fix: Saving a container with more elements than `VIDE_SIZE_TYPE` holds throws instead of storing a truncated size
 - Fix: Possible hash collision between registered class versions
 - Fix: `long long` and `unsigned long long` JSON deserialization on Linux

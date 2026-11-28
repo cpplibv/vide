@@ -1,7 +1,5 @@
 #pragma once
 
-#include <vide/details/polymorphic_impl.hpp> // Polymorphic bases register their casters even when serialized by value
-
 #include <type_traits>
 
 
@@ -18,9 +16,6 @@ struct BaseClass {
 	explicit BaseClass(const Derived* derived) :
 		base_ptr(const_cast<Base*>(static_cast<const Base*>(derived))) {
 		static_assert(std::is_base_of_v<Base, Derived>, "BaseClass<Base> requires a class derived from Base");
-		// Lets a pointer to Base load a Derived, even when no Derived is ever serialized by value
-		if constexpr (std::is_polymorphic_v<Base>)
-			detail::RegisterPolymorphicCaster<Base, Derived>::bind();
 	}
 };
 
@@ -35,8 +30,6 @@ struct VirtualBaseClass {
 	explicit VirtualBaseClass(const Derived* derived) :
 		base_ptr(const_cast<Base*>(static_cast<const Base*>(derived))) {
 		static_assert(std::is_base_of_v<Base, Derived>, "VirtualBaseClass<Base> requires a class derived from Base");
-		if constexpr (std::is_polymorphic_v<Base>)
-			detail::RegisterPolymorphicCaster<Base, Derived>::bind();
 	}
 };
 

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <vide/access.hpp>
+#include <vide/details/diagnostic.hpp>
 #include <vide/details/util.hpp>
 #include <vide/exception.hpp>
 #include <vide/serializer.hpp>
@@ -10,7 +11,24 @@
 
 #include <cstdint>
 #include <memory>
+#include <string_view>
+#include <type_traits>
 
+
+namespace vide::detail { // ------------------------------------------------------------------------
+
+template <class T, class D>
+consteval std::string_view custom_deleter_load_message() {
+	return diagnostic_message(
+			"    ERROR: Vide cannot load [" + diagnostic_name<std::unique_ptr<T, D>>() + "]: it creates the object with new, which only\n"
+			"    std::default_delete releases. Specialize vide::serializer for this pointer to load it through its own allocation.\n");
+}
+
+/// The only deleter matching the new of a loaded object
+template <class T, class D>
+inline constexpr bool loadable_deleter = std::is_same_v<D, std::default_delete<T>>;
+
+} // namespace vide::detail ------------------------------------------------------------------------
 
 namespace vide { // --------------------------------------------------------------------------------
 
@@ -86,6 +104,8 @@ struct serializer<std::unique_ptr<T, D>> {
 				return;
 
 			ar.nvp("data", *var);
+		} else if constexpr (!detail::loadable_deleter<T, D>) {
+			static_assert(false, detail::custom_deleter_load_message<T, D>());
 		} else {
 			bool valid;
 			ar.nvp("valid", valid);

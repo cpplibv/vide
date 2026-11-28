@@ -54,9 +54,6 @@ struct PolyBaseAA : PolyBaseA {
 		return w == other.w;
 	}
 };
-} // namespace legacy ------------------------------------------------------------------------------
-VIDE_REGISTER_POLYMORPHIC_RELATION(legacy::PolyBaseA, legacy::PolyBaseAA)
-namespace legacy { // ------------------------------------------------------------------------------
 
 struct PolyBaseB : virtual PolyBaseAA {
 	int x;
@@ -230,7 +227,6 @@ struct PolyDerivedLA : public PolyLA {
 };
 } // namespace legacy ------------------------------------------------------------------------------
 VIDE_REGISTER_TYPE(legacy::PolyDerivedLA)
-VIDE_REGISTER_POLYMORPHIC_RELATION(legacy::PolyLA, legacy::PolyDerivedLA)
 namespace legacy { // ------------------------------------------------------------------------------
 
 std::ostream& operator<<(std::ostream& os, PolyDerivedLA const& s) {

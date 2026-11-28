@@ -107,7 +107,6 @@ struct YourType : public Base {
 };
 
 VIDE_REGISTER_TYPE(YourType)
-VIDE_REGISTER_POLYMORPHIC_RELATION(Base, YourType)
 
 struct OurBase {
 	virtual	~OurBase() = default;
@@ -141,7 +140,6 @@ struct OurType : public OurBase {
 };
 
 // VIDE_REGISTER_TYPE(OurType) // No need, OurType is never base class serialized
-// VIDE_REGISTER_POLYMORPHIC_RELATION(OurBase, OurType) // No need, virtual_base_class is used
 
 struct BaseVirtual {
 	int x;
@@ -181,7 +179,6 @@ struct DerivedVirtual : public virtual BaseVirtual {
 };
 
 VIDE_REGISTER_TYPE(DerivedVirtual)
-// VIDE_REGISTER_POLYMORPHIC_RELATION(BaseVirtual, DerivedVirtual) // No need, virtual_base_class is used
 
 struct TestType {
 	int x;

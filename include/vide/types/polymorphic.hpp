@@ -23,87 +23,20 @@
 #include <typeinfo>
 
 
-//! Registers a derived polymorphic type with vide
-/*! Polymorphic types must be registered before smart
-    pointers to them can be serialized.  Note that base
-    classes do not need to be registered.
+/// Registers a polymorphic type, so pointers to its bases save and load it. Stored under its qualified name:
+/// VIDE_REGISTER_TYPE(shapes::Circle) -> "shapes::Circle". Binds to the archives registered so far (include them
+/// first); registering again in another translation unit adds the archives included there
+#define VIDE_REGISTER_TYPE(...) \
+	static_assert(::vide::detail::registerType<__VA_ARGS__>(typename [: ::vide::detail::registered_archives() :]{}));
 
-    Registering a type lets vide know how to properly
-    serialize it when a smart pointer to a base object is
-    used in conjunction with a derived class.
-
-    This assumes that all relevant archives have also
-    previously been registered.  Registration for archives
-    is usually done in the header file in which they are
-    defined.  This means that type registration needs to
-    happen after specific archives to be used are included.
-
-    It is recommended that type registration be done in
-    the header file in which the type is declared.
-
-    Registration can also be placed in a source file,
-    but this may require the use of the
-    VIDE_REGISTER_DYNAMIC_INIT macro (see below).
-
-    Registration may be called repeatedly for the same
-    type in different translation units to add support
-    for additional archives if they are not initially
-    available (included and registered).
-
-    When building serialization support as a DLL on
-    Windows, registration must happen in the header file.
-    On Linux and Mac things should still work properly
-    if placed in a source file, but see the above comments
-    on registering in source files.
-
-    Polymorphic support in vide requires RTTI to be
-    enabled */
-#define VIDE_REGISTER_TYPE(...)                                       \
-	namespace vide::detail {                                          \
-	template <>                                                       \
-	struct binding_name<__VA_ARGS__> {                                \
-		static constexpr char const * name() { return #__VA_ARGS__; } \
-	};                                                                \
-	} /* namespace vide::detail */                                    \
-	VIDE_BIND_TO_ARCHIVES(__VA_ARGS__)
-
-//! Registers a polymorphic type with vide, giving it a
-//! user defined name
-/*! In some cases the default name used with
-    VIDE_REGISTER_TYPE (the name of the type) may not be
-    suitable.  This macro allows any name to be associated
-    with the type.  The name must be unique */
-#define VIDE_REGISTER_TYPE_WITH_NAME(T, Name)                 \
-	namespace vide::detail {                                  \
-	template <>                                               \
-	struct binding_name<T> {                                  \
-		static constexpr char const * name() { return Name; } \
-	};                                                        \
-	} /* namespace vide::detail */                            \
-	VIDE_BIND_TO_ARCHIVES(T)
-
-//! Registers the base-derived relationship for a polymorphic type
-/*! When polymorphic serialization occurs, vide needs to know how to
-    properly cast between derived and base types for the polymorphic
-    type. Normally this happens automatically whenever ar.base_class
-    or ar.virtual_base_class are used to serialize a base class. In
-    cases where neither of these is ever called but a base class still
-    exists, this explicit registration is required.
-
-    The Derived class should be the most derived type that will be serialized,
-    and the Base type any possible base that has not been covered under a base
-    class serialization that will be used to store a Derived pointer.
-
-    Placement of this is the same as for VIDE_REGISTER_TYPE. */
-#define VIDE_REGISTER_POLYMORPHIC_RELATION(Base, Derived)     \
-	namespace vide::detail {                                  \
-	template <>                                               \
-	struct PolymorphicRelation<Base, Derived> {               \
-		static void bind() {                                  \
-			RegisterPolymorphicCaster<Base, Derived>::bind(); \
-		}                                                     \
-	};                                                        \
-	} /* namespace vide::detail */
+/// Registers a polymorphic type under a name of its own: for template specializations, or to keep a name stable
+/// across renames. VIDE_REGISTER_TYPE_WITH_NAME("circle", shapes::Circle)
+#define VIDE_REGISTER_TYPE_WITH_NAME(Name, ...) \
+	namespace vide::detail { \
+	template <> \
+	inline constexpr const char* polymorphic_name<__VA_ARGS__> = Name; \
+	} /* namespace vide::detail */ \
+	VIDE_REGISTER_TYPE(__VA_ARGS__)
 
 //! Adds a way to force initialization of a translation unit containing
 //! calls to VIDE_REGISTER_TYPE
@@ -172,10 +105,11 @@ template <class = void>
 // Template and VIDE_NOINLINE solely for compile time
 template <class = void>
 VIDE_NOINLINE InputSerializers getPolymorphicInputSerializer(std::type_index archive, std::string_view archiveName, const std::string& polymorphic_name) {
-	const auto& bindingMap = detail::InputBindingMap::instance().map(archive);
-	auto it = bindingMap.find(polymorphic_name);
-	if (it == bindingMap.end())
+	const auto& inputs = detail::PolymorphicRegistry::instance().inputs;
+	const auto it = inputs.find({archive, polymorphic_name});
+	if (it == inputs.end())
 		throwUnregisteredPolymorphicType("load", polymorphic_name, archiveName);
+	detail::PolymorphicRegistry::checkUniqueName(polymorphic_name);
 	return it->second;
 }
 
@@ -189,13 +123,13 @@ inline InputSerializers getPolymorphicInputSerializer(Archive&, const std::strin
 /// Output binding registered for objectType with archive
 // Template and VIDE_NOINLINE solely for compile time
 template <class = void>
-VIDE_NOINLINE const detail::OutputBindingMap::Serializers& getPolymorphicOutputSerializers(
+VIDE_NOINLINE const OutputSerializers& getPolymorphicOutputSerializers(
 		std::type_index archive, std::string_view archiveName, const std::type_info& objectType, bool isAbstract) {
-	const auto& bindingMap = detail::OutputBindingMap::instance().map(archive);
-	auto binding = bindingMap.find(std::type_index(objectType));
-	if (binding == bindingMap.end())
+	const auto& outputs = detail::PolymorphicRegistry::instance().outputs;
+	const auto it = outputs.find({archive, std::type_index(objectType)});
+	if (it == outputs.end())
 		throwUnregisteredPolymorphicType(isAbstract ? "save [polymorphic abstract]" : "save [polymorphic not abstract]", util::demangle(objectType.name()), archiveName);
-	return binding->second;
+	return it->second;
 }
 
 /// Saves var through the binding of its dynamic type, objectType. var points to its savingType
@@ -318,10 +252,7 @@ struct serializer<std::shared_ptr<T>> {
 				} else {
 					std::shared_ptr<NonConstT> ptr(::vide::access::construct<NonConstT>());
 					NonConstT* objectAddress = ptr.get();
-					stored.assign(std::shared_ptr<void>(ptr), util::object_type<T>, &type_tag_std_shared_ptr,
-							+[](void* varPtr, const std::type_info& futureLoadingType) -> void* {
-								return detail::PolymorphicCasters::upcast<NonConstT>(static_cast<NonConstT*>(varPtr), futureLoadingType);
-							});
+					stored.assign(std::shared_ptr<void>(ptr), util::object_type<T>, &type_tag_std_shared_ptr, &detail::polymorphicUpcast<NonConstT>);
 					var = std::move(ptr);
 					ar.nvp("data", *objectAddress);
 					return;
@@ -372,6 +303,8 @@ struct serializer<std::unique_ptr<T, D>> {
 			const auto& serializers = polymorphic_detail::getPolymorphicOutputSerializers(
 					typeid(underlying_archive_t<Archive>), util::type_name<Archive>, objectType, std::is_abstract_v<T>);
 			serializers.generic_ptr(&to_underlying_ar(ar), serializers.downcast(var.get(), typeid(T)));
+		} else if constexpr (!detail::loadable_deleter<T, D>) {
+			static_assert(false, detail::custom_deleter_load_message<T, D>());
 		} else {
 			bool valid;
 			ar.nvp("valid", valid);

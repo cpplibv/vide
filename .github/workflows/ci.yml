@@ -34,6 +34,9 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build-type }} -DCMAKE_LINKER_TYPE=LLD
       - name: Build
         run: cmake --build build --parallel "$JOBS"
+      # EXCLUDE_FROM_ALL: the plain build skips these
+      - name: Verify headers compile standalone
+        run: cmake --build build --target all_verify_interface_header_sets --parallel "$JOBS"
       - name: Test
         run: ctest --test-dir build --parallel "$JOBS" --output-on-failure
 
@@ -57,6 +60,9 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Dev -DCMAKE_LINKER_TYPE=LLD
       - name: Build
         run: cmake --build build --parallel "$JOBS"
+      # EXCLUDE_FROM_ALL: the plain build skips these
+      - name: Verify headers compile standalone
+        run: cmake --build build --target all_verify_interface_header_sets --parallel "$JOBS"
       - name: Test
         run: ctest --test-dir build --parallel "$JOBS" --output-on-failure
 

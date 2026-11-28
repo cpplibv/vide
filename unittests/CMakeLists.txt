@@ -20,6 +20,12 @@ if (NOT Boost_FOUND AND PROJECT_IS_TOP_LEVEL)
 	endif ()
 endif ()
 
+# vide/types/boost_*.hpp include Boost, vide itself does not link it; for the in-tree header checks.
+# BUILD_INTERFACE on purpose: the installed package stays Boost free
+if (TARGET Boost::headers)
+	target_link_libraries(vide INTERFACE $<BUILD_INTERFACE:Boost::headers>)
+endif ()
+
 CPMAddPackage(
 		NAME doctest
 		GITHUB_REPOSITORY doctest/doctest

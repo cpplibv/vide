@@ -162,11 +162,13 @@ consteval enum_domain_resolution resolve_enum_domain() {
 	enum_domain_resolution resolution;
 	std::string sources;
 	std::string misplaced;
+
 	const auto append = [](std::string& list, std::string_view item) {
 		if (!list.empty())
 			list += ", ";
 		list += item;
 	};
+
 	const auto add = [&](std::meta::info domain, std::string_view source) {
 		resolution.domain = ++resolution.source_count == 1 ? domain : std::meta::info{};
 		append(sources, source);
@@ -377,7 +379,8 @@ struct serializer<T> {
 		if constexpr (Archive::is_output) {
 			enum_domain::verify(var);
 			ar(std::to_underlying(var));
-		} else {
+
+		} else { // --- Archive::is_input ---
 			std::underlying_type_t<T> value;
 			ar(value);
 			var = T{value};

@@ -1,31 +1,3 @@
-/*! \file vide.hpp
-    \brief Main vide functionality */
-/*
-  Copyright (c) 2013-2022, Randolph Voorhies, Shane Grant
-  All rights reserved.
-
-  Redistribution and use in source and binary forms, with or without
-  modification, are permitted provided that the following conditions are met:
-      * Redistributions of source code must retain the above copyright
-        notice, this list of conditions and the following disclaimer.
-      * Redistributions in binary form must reproduce the above copyright
-        notice, this list of conditions and the following disclaimer in the
-        documentation and/or other materials provided with the distribution.
-      * Neither the name of the copyright holder nor the
-        names of its contributors may be used to endorse or promote products
-        derived from this software without specific prior written permission.
-
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
 #pragma once
 
 #include <vide/access.hpp>
@@ -124,23 +96,9 @@ constexpr inline bool uses_node<true, As, T> = !minimal_with<As, T>;
 
 } // namespace detail
 
-// ######################################################################
-//! The base output archive class
-/*! This is the base output archive for all output archives.  If you create
-	a custom archive class, it should derive from this, passing itself as
-	a template parameter for the ArchiveType.
-
-	The base class provides all the functionality necessary to
-	properly forward data to the correct serialization functions.
-
-	Individual archives should use a combination of prologue and
-	epilogue functions together with specializations of serialize, save,
-	and load to alter the functionality of their serialization.
-
-	@tparam ArchiveType The archive type that derives from OutputArchive (CRTP)
-	@tparam Flags Flags to control advanced functionality.  See the Flags
-				  enum for more information.
-	@ingroup Internal */
+/// Base of every output archive. A custom archive derives from it as ArchiveType (CRTP) and takes over the
+/// types it stores differently with process_as overloads of its own
+/// @tparam Flags vide::Flags of the archive: TextArchive, BinaryArchive
 template <class ArchiveType, std::uint32_t Flags = 0>
 class OutputArchive : public detail::OutputArchiveBase {
 public:
@@ -153,7 +111,7 @@ public:
 	/// Ignores names and has binary_data(): binary, portable binary
 	static constexpr bool is_binary_archive = (Flags & vide::BinaryArchive) != 0;
 
-	// XMLOutputArchive writes the type attribute of every node
+	/// Writes a type attribute on every node: XMLOutputArchive with type_attributes
 	static constexpr bool inserts_type_attribute = false;
 
 	/// True when binary_data() can serialize a run of T in one block
@@ -164,7 +122,6 @@ public:
 	using size_type = vide::size_type;
 
 public:
-	//! Construct the output archive
 	inline OutputArchive() = default;
 	OutputArchive(const OutputArchive&) = delete;
 	OutputArchive& operator=(const OutputArchive&) & = delete;
@@ -172,8 +129,7 @@ public:
 	inline OutputArchive& operator=(OutputArchive&&) & noexcept = default;
 
 public:
-	//! Serializes the passed in data
-	/*! This is the primary interface for serializing data with an archive */
+	/// Serializes an unnamed value; chainable: ar(a)(b)(c)
 	template <typename T, typename... Validators>
 	inline ArchiveType& operator()(T&& var, const Validators&... validators) {
 		auto& self = static_cast<ArchiveType&>(*this);
@@ -226,15 +182,15 @@ public:
 		return self;
 	}
 
+	/// No-op: only loading has data to skip
 	template <typename T, typename... Validators>
 	inline ArchiveType& ignore(const Validators&...) {
-		// During output ignore does nothing
 		return static_cast<ArchiveType&>(*this);
 	}
 
+	/// No-op: only loading has data to skip
 	template <typename T, typename... Validators>
 	inline ArchiveType& nvp_ignore(const char* name, const Validators&...) {
-		// During output ignore does nothing
 		(void) name;
 		return static_cast<ArchiveType&>(*this);
 	}
@@ -267,6 +223,7 @@ public:
 		} else {
 			auto& self = static_cast<ArchiveType&>(*this);
 			static constexpr bool node = detail::uses_node<ArchiveType::is_text_archive, As, T>;
+
 			if constexpr (node) {
 				self.startNode();
 				if constexpr (ArchiveType::inserts_type_attribute)
@@ -331,23 +288,9 @@ private:
 	}
 }; // class OutputArchive
 
-// ######################################################################
-//! The base input archive class
-/*! This is the base input archive for all input archives.  If you create
-	a custom archive class, it should derive from this, passing itself as
-	a template parameter for the ArchiveType.
-
-	The base class provides all the functionality necessary to
-	properly forward data to the correct serialization functions.
-
-	Individual archives should use a combination of prologue and
-	epilogue functions together with specializations of serialize, save,
-	and load to alter the functionality of their serialization.
-
-	@tparam ArchiveType The archive type that derives from InputArchive (CRTP)
-	@tparam Flags Flags to control advanced functionality.  See the Flags
-				  enum for more information.
-	@ingroup Internal */
+/// Base of every input archive. A custom archive derives from it as ArchiveType (CRTP) and takes over the
+/// types it stores differently with process_as overloads of its own
+/// @tparam Flags vide::Flags of the archive: TextArchive, BinaryArchive
 template <class ArchiveType, std::uint32_t Flags = 0>
 class InputArchive : public detail::InputArchiveBase {
 public:
@@ -368,7 +311,6 @@ public:
 	using size_type = vide::size_type;
 
 public:
-	//! Construct the output archive
 	inline InputArchive() = default;
 	InputArchive(const InputArchive&) = delete;
 	InputArchive& operator=(const InputArchive&) & = delete;
@@ -376,8 +318,7 @@ public:
 	inline InputArchive& operator=(InputArchive&&) & noexcept = default;
 
 public:
-	//! Serializes the passed in data
-	/*! This is the primary interface for serializing data with an archive */
+	/// Serializes an unnamed value; chainable: ar(a)(b)(c)
 	template <typename T, typename... Validators>
 	inline ArchiveType& operator()(T&& var, const Validators&... validators) {
 		auto& self = static_cast<ArchiveType&>(*this);
@@ -501,11 +442,7 @@ public:
 			detail::throw_read_size_failed(requestedBytes);
 	}
 
-	//! Registers a class version with the archive and serializes it if necessary
-	/*! If this is the first time this class has been serialized, we will record its
-		version number and serialize that.
-
-		@tparam T The type of the class being serialized */
+	/// Loads the class version of T at its first occurrence in the archive; later calls return the same one
 	template <class T>
 	inline std::uint32_t loadClassVersion() {
 		if (const auto loaded = findLoadedVersion(typeid(T)))
@@ -531,6 +468,7 @@ public:
 		} else {
 			auto& self = static_cast<ArchiveType&>(*this);
 			static constexpr bool node = detail::uses_node<ArchiveType::is_text_archive, As, T>;
+
 			if constexpr (node)
 				self.startNode();
 

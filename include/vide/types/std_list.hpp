@@ -17,7 +17,8 @@ struct serializer<std::list<T, A>> {
 
 			for (auto const& i : list)
 				ar(i);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			const auto size = ar.size_tag();
 			const auto reservable = ar.template safe_to_reserve<T>(size);
 

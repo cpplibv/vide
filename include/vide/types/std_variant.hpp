@@ -29,7 +29,8 @@ struct serializer<std::variant<Types...>> {
 			std::visit([&](const auto& value) {
 				ar.nvp("value", value);
 			}, variant);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			std::uint8_t index;
 			ar.nvp("type", index);
 			if (index >= sizeof...(Types))

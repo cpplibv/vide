@@ -19,7 +19,8 @@ struct serializer<std::basic_string<CharT, Traits, Alloc>> {
 			else
 				for (const CharT& element : str)
 					ar(element);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			const auto size = ar.size_tag();
 
 			if constexpr (Archive::template supports_binary<CharT>) {

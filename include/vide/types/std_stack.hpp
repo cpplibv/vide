@@ -29,7 +29,8 @@ struct serializer<std::stack<T, C>> {
 	static void serialize(Archive& ar, std::stack<T, C>& stack, std::uint32_t) {
 		if constexpr (Archive::is_output) {
 			ar.nvp("container", stack_detail::container(stack));
-		} else {
+
+		} else { // --- Archive::is_input ---
 			C container;
 			ar.nvp("container", container);
 			stack = std::stack<T, C>(std::move(container));

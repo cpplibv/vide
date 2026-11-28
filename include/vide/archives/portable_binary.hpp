@@ -73,6 +73,7 @@ private:
 			constexpr std::size_t elements_per_chunk = swap_buffer_size / ElementSize;
 			std::array<std::byte, elements_per_chunk * ElementSize> buffer;
 			const auto* source = static_cast<const std::byte*>(data);
+
 			while (count > 0) {
 				const auto chunk = std::min(count, elements_per_chunk);
 				std::memcpy(buffer.data(), source, chunk * ElementSize);

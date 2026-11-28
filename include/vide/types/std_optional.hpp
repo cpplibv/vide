@@ -16,7 +16,8 @@ struct serializer<std::optional<T>> {
 			ar.nvp("has_value", optional.has_value());
 			if (optional)
 				ar.nvp("value", *optional);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			bool has_value;
 			ar.nvp("has_value", has_value);
 

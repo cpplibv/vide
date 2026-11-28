@@ -17,7 +17,8 @@ struct serializer<std::deque<T, A>> {
 
 			for (auto const& i : deque)
 				ar(i);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			const auto size = ar.size_tag();
 			const auto reservable = ar.template safe_to_reserve<T>(size);
 
@@ -27,7 +28,7 @@ struct serializer<std::deque<T, A>> {
 					ar(i);
 			} else {
 				deque.clear();
-				// deque.reserve(reservable); // No reserve for std::deque
+				// No reserve(): std::deque has none
 				for (typename Archive::size_type i = 0; i < size; ++i) {
 					T& element = deque.emplace_back();
 					ar(element);

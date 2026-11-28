@@ -16,7 +16,8 @@ struct serializer<std::chrono::duration<Rep, Period>> {
 	static void serialize(Archive& ar, std::chrono::duration<Rep, Period>& duration, std::uint32_t) {
 		if constexpr (Archive::is_output) {
 			ar(duration.count());
-		} else {
+
+		} else { // --- Archive::is_input ---
 			Rep count;
 			ar(count);
 			duration = std::chrono::duration<Rep, Period>{count};
@@ -32,7 +33,8 @@ struct serializer<std::chrono::time_point<Clock, Duration>> {
 	static void serialize(Archive& ar, std::chrono::time_point<Clock, Duration>& time_point, std::uint32_t) {
 		if constexpr (Archive::is_output) {
 			ar(time_point.time_since_epoch().count());
-		} else {
+
+		} else { // --- Archive::is_input ---
 			typename Duration::rep count;
 			ar(count);
 			time_point = std::chrono::time_point<Clock, Duration>{Duration{count}};

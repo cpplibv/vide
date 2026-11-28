@@ -150,7 +150,8 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 				stored.assign(var);
 				ar.nvp("data", *objectAddress);
 			}
-		} else {
+
+		} else { // --- Archive::is_input ---
 			std::uint32_t ref;
 			ar.nvp("ref", ref);
 			if (ref == 0) {

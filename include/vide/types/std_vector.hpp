@@ -19,7 +19,8 @@ struct serializer<std::vector<T, A>> {
 			else
 				for (const auto& v : vector)
 					ar(v);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			const auto size = ar.size_tag();
 			if constexpr (Archive::template supports_binary<T>) {
 				ar.template validate_read_size<T>(size);
@@ -54,8 +55,10 @@ struct serializer<std::vector<bool, A>> {
 			ar.size_tag(vector.size());
 			for (const auto v : vector)
 				ar(static_cast<bool>(v));
-		} else {
+
+		} else { // --- Archive::is_input ---
 			const auto size = ar.size_tag();
+
 			// Packed storage: 8 elements per byte of budget
 			const auto reservable = ar.template safe_to_reserve<bool>(size / 8);
 			if (reservable == size) {
@@ -65,6 +68,7 @@ struct serializer<std::vector<bool, A>> {
 					ar(value);
 					element = value;
 				}
+
 			} else {
 				vector.clear();
 				vector.reserve(reservable);

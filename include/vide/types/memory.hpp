@@ -33,7 +33,8 @@ struct serializer<std::shared_ptr<T>> {
 				stored.assign(var);
 				ar.nvp("data", *objectAddress);
 			}
-		} else {
+
+		} else { // --- Archive::is_input ---
 			std::uint32_t ref;
 			ar.nvp("ref", ref);
 			if (ref == 0) {
@@ -65,13 +66,14 @@ struct serializer<std::unique_ptr<T, D>> {
 	template <class Archive>
 	static void serialize(Archive& ar, std::unique_ptr<T, D>& var, std::uint32_t) {
 		if constexpr (Archive::is_output) {
-			// unique_ptr gets one bool of metadata which signifies whether they were a nullptr
+			// One bool of metadata: whether the pointer is null
 			ar.nvp("valid", var != nullptr);
 			if (var == nullptr)
 				return;
 
 			ar.nvp("data", *var);
-		} else if constexpr (!detail::loadable_deleter<T, D>) {
+
+		} else if constexpr (!detail::loadable_deleter<T, D>) { // --- Archive::is_input ---
 			static_assert(false, detail::custom_deleter_load_message<T, D>());
 		} else {
 			bool valid;
@@ -101,7 +103,8 @@ struct serializer<std::weak_ptr<T>> {
 	static void serialize(Archive& ar, std::weak_ptr<T>& var, std::uint32_t) {
 		if constexpr (Archive::is_output) {
 			ar(var.lock());
-		} else {
+
+		} else { // --- Archive::is_input ---
 			std::shared_ptr<T> value;
 			ar(value);
 			var = std::move(value);

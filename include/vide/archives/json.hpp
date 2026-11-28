@@ -393,6 +393,7 @@ private:
 		} else {
 			// Read at full width, then checked: a narrower Get would wrap 300 into a signed char as 44
 			using Integer = detail::text_integer_t<T>;
+
 			if (source.IsUint64()) {
 				const auto number = source.GetUint64();
 				if (!std::in_range<Integer>(number))

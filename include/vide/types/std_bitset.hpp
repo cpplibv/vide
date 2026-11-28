@@ -1,4 +1,4 @@
-/*! \file bitset.hpp
+/*! \file std_bitset.hpp
     \brief Support for types found in \<bitset\>
     \ingroup STLSupport */
 /*
@@ -63,18 +63,14 @@ struct serializer<std::bitset<N>> {
 				// Binary archives: packed bits
 				ar.nvp("type", bitset_detail::type::bits);
 
-				// Serialize 8 bit chunks
+				// 8 bits per chunk, bits[0] is 0x80 of the first one
 				std::uint8_t chunk = 0;
 				std::uint8_t mask = 0x80;
-
-				// Set each chunk using a rotating mask for the current bit
 				for (std::size_t i = 0; i < N; ++i) {
 					if (bits[i])
 						chunk |= mask;
 
 					mask = static_cast<std::uint8_t>(mask >> 1);
-
-					// output current chunk when mask is empty (8 bits)
 					if (mask == 0) {
 						ar(chunk);
 						chunk = 0;
@@ -82,7 +78,7 @@ struct serializer<std::bitset<N>> {
 					}
 				}
 
-				// serialize remainder, if it exists
+				// A partial last chunk
 				if (mask != 0x80)
 					ar(chunk);
 			} else {
@@ -102,10 +98,12 @@ struct serializer<std::bitset<N>> {
 					}
 				}
 			}
-		} else {
+
+		} else { // --- Archive::is_input ---
 			bitset_detail::type t;
 			ar.nvp("type", t);
 
+			// No default: the enum domain rejects any other type
 			switch (t) {
 			case bitset_detail::type::ulong: {
 				unsigned long b;
@@ -113,12 +111,14 @@ struct serializer<std::bitset<N>> {
 				bits = std::bitset<N>(b);
 				break;
 			}
+
 			case bitset_detail::type::ullong: {
 				unsigned long long b;
 				ar.nvp("data", b);
 				bits = std::bitset<N>(b);
 				break;
 			}
+
 			case bitset_detail::type::string: {
 				std::string b;
 				ar.nvp("data", b);
@@ -129,15 +129,13 @@ struct serializer<std::bitset<N>> {
 				}
 				break;
 			}
+
 			case bitset_detail::type::bits: {
 				// Picked by the stored type at runtime, not by the archive at compile time: keeps old data loadable
 				std::uint8_t chunk = 0;
 				std::uint8_t mask = 0;
 
 				bits.reset();
-
-				// Load one chunk at a time, rotating through the chunk
-				// to set bits in the bitset
 				for (std::size_t i = 0; i < N; ++i) {
 					if (mask == 0) {
 						ar(chunk);
@@ -150,7 +148,6 @@ struct serializer<std::bitset<N>> {
 					mask = static_cast<std::uint8_t>(mask >> 1);
 				}
 				break;
-			// default: branch is not needed, the enum domain takes care of it
 			}
 			}
 		}

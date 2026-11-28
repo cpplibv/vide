@@ -58,7 +58,8 @@ struct serializer<std::queue<T, C>> {
 	static void serialize(Archive& ar, std::queue<T, C>& queue, std::uint32_t) {
 		if constexpr (Archive::is_output) {
 			ar.nvp("container", queue_detail::container(queue));
-		} else {
+
+		} else { // --- Archive::is_input ---
 			C container;
 			ar.nvp("container", container);
 			queue = std::queue<T, C>(std::move(container));
@@ -73,7 +74,8 @@ struct serializer<std::priority_queue<T, C, Comp>> {
 		if constexpr (Archive::is_output) {
 			ar.nvp("comparator", queue_detail::comparator(priority_queue));
 			ar.nvp("container", queue_detail::container(priority_queue));
-		} else {
+
+		} else { // --- Archive::is_input ---
 			Comp comparator;
 			ar.nvp("comparator", comparator);
 

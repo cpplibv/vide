@@ -15,7 +15,8 @@ struct serializer<std::complex<T>> {
 		if constexpr (Archive::is_output) {
 			ar.nvp("real", comp.real());
 			ar.nvp("imag", comp.imag());
-		} else {
+
+		} else { // --- Archive::is_input ---
 			T real, imag;
 			ar.nvp("real", real);
 			ar.nvp("imag", imag);

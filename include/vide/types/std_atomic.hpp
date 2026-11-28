@@ -16,7 +16,8 @@ struct serializer<std::atomic<T>> {
 	static void serialize(Archive& ar, std::atomic<T>& var, std::uint32_t) {
 		if constexpr (Archive::is_output) {
 			ar(var.load());
-		} else {
+
+		} else { // --- Archive::is_input ---
 			T value;
 			ar(value);
 			var.store(value);

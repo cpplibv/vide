@@ -161,12 +161,14 @@ public:
 		as.process_as(as, SizeTag<size_type>{detail::checked_size<size_type>(size)});
 		return as;
 	}
+
 	inline CRTP& size_tag(size_type& size) requires is_input {
 		auto& as = static_cast<CRTP&>(*this);
 		SizeTag<size_type&> tag{size};
 		as.process_as(as, tag);
 		return as;
 	}
+
 	[[nodiscard]] inline size_type size_tag() requires is_input {
 		size_type size{};
 		size_tag(size);
@@ -222,23 +224,29 @@ public:
 	[[no_unique_address]] notnull_t notnull;
 	[[no_unique_address]] notnullrange_t notnullrange;
 	[[no_unique_address]] notempty_t notempty;
+
 	[[nodiscard]] constexpr inline maxsize_t maxsize(std::size_t limit) {
 		return maxsize_t{limit};
 	}
+
 	[[nodiscard]] constexpr inline minsize_t minsize(std::size_t limit) {
 		return minsize_t{limit};
 	}
+
 	template <typename Base>
 	[[nodiscard]] constexpr inline auto indirect(Base&& baseValidator) {
 		return indirect_t<std::remove_cvref_t<Base>>{std::forward<Base>(baseValidator)};
 	}
+
 	[[nodiscard]] constexpr inline auto indirect_maxsize(std::size_t limit) {
 		return indirect_t<maxsize_t>{limit};
 	}
+
 	template <typename Base>
 	[[nodiscard]] constexpr inline auto ranged(Base&& baseValidator) {
 		return ranged_t<std::remove_cvref_t<Base>>{std::forward<Base>(baseValidator)};
 	}
+
 	inline void verify(bool pass, std::string_view message) const {
 		if constexpr (CRTP::enforce_validation)
 			if (!pass)

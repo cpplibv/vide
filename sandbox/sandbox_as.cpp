@@ -82,7 +82,8 @@ struct TestType0 {
 			ar.nvp("ignored", ignored); // we only save it here, so we can ignore it during load
 			ar(directLoad);
 			ar.nvp("directLoadNamed", directLoadNamed);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			ignored = 1000;
 			ar.template nvp_ignore<int>("ignored");
 			directLoad = ar.template load<int>();

@@ -1,47 +1,32 @@
 /**
-\mainpage cereal code documentation
+\mainpage vide code documentation
 
 \tableofcontents
 
-Aside from the <a href="../../index.html">documentation</a> presented on the main cereal site, this doxygen
-page offers code level documentation.
+Code level documentation of vide. For usage, see the <a href="https://github.com/cpplibv/vide#readme">README</a>.
 
 \section modules Browse modules
 
-cereal's code is organized into modules of similar functionality.  Take a look at the <a href="modules.html">modules</a>
-section to learn more.  Average users will not need to understand the workings of any code that falls under the
-<i>internal</i> module.
+The <a href="modules.html">modules</a> page groups the code by functionality. Code under the <i>internal</i>
+module is of no interest to users.
 
 \section files Browse files
 
-If you need reference on a specific file, the <a href="files.html">files</a> page lists all files in cereal.
+The <a href="files.html">files</a> page lists every file of vide.
 */
 
-  //! \defgroup Archives Input and Output Archive Types
-
-  /*! \defgroup Access Access Control and Disambiguation
-      Provides ways to give cereal access to protected member functions, disambiguate
-      which serialization function cereal should use, and provide ways of using smart
-      pointers with types that have no default constructor. */
+  /*! \defgroup Access Access Control
+      Gives vide access to private serialization functions and constructors. */
 
   /*! \defgroup Utility Utility Functionality
-      Name-value pairs, binary data wrappers, exceptions, and other utility functions */
+      Exceptions, configuration macros and other utilities */
 
   /*! \defgroup TypeSupport Support for Serializing Various Types
-      Serialization of many types is shipped with cereal, including most of the standard library as well as a few others.  */
+      Serializers shipped with vide: most of the standard library and a few others. */
 
   /*! \defgroup STLSupport Standard Library Support
-      Serialization methods for nearly all types found in the C++ standard library.
-      \ingroup TypeSupport */
-  
-  /*! \defgroup TypeConcepts Abstract Type Concept Support
-      Serialization methods for more abstract type concepts that can generalize over many types.
-      \ingroup TypeSupport */
-
-  /*! \defgroup OtherTypes Miscellaneous Types Support
-      Support for various other types such as smart pointers to polymorphic base classes, boost::variant, etc.
+      Serializers for types of the C++ standard library.
       \ingroup TypeSupport */
 
   /*! \defgroup Internal Internal Functionality
-      Various classes and functions that are critical for the operation of cereal but of no
-      interest to users */
+      Classes and functions critical for the operation of vide, but of no interest to users */

@@ -15,7 +15,8 @@ struct serializer<std::unordered_set<K, H, KE, A>> {
 	static void serialize(Archive& ar, std::unordered_set<K, H, KE, A>& unordered_set, std::uint32_t) {
 		if constexpr (Archive::is_output) {
 			::vide::implementation_unordered_set_save(ar, unordered_set);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			::vide::implementation_unordered_set_load(ar, unordered_set);
 		}
 	}
@@ -27,7 +28,8 @@ struct serializer<std::unordered_multiset<K, H, KE, A>> {
 	static void serialize(Archive& ar, std::unordered_multiset<K, H, KE, A>& unordered_multiset, std::uint32_t) {
 		if constexpr (Archive::is_output) {
 			::vide::implementation_unordered_set_save(ar, unordered_multiset);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			::vide::implementation_unordered_set_load(ar, unordered_multiset);
 		}
 	}

@@ -35,16 +35,17 @@ namespace archive_registry {}
 
 namespace detail {
 
-//! Holds one T, constructed at startup (or when its shared library loads)
-/*! Odr-using instance from instantiated code is enough, even from code that never runs;
-	the registrations below depend on that, a function static would wait for its first call.
-
-	Registrars living here are the only writers of PolymorphicRegistry. Afterwards it is
-	read-only, hence no locking: no library may be loaded while other threads serialize.
-
-	The registry carries no visibility attribute on purpose: it follows -fvisibility like these
-	registrars do, so a module that shares the registry also exports its registrars, which keeps
-	glibc from unloading it. A shared registry with hidden registrars dangles after dlclose. */
+/// Holds one T, constructed at startup (or when its shared library loads)
+///
+/// Odr-using instance from instantiated code is enough, even from code that never runs;
+/// the registrations below depend on that, a function static would wait for its first call.
+///
+/// Registrars living here are the only writers of PolymorphicRegistry. Afterwards it is
+/// read-only, hence no locking: no library may be loaded while other threads serialize.
+///
+/// The registry carries no visibility attribute on purpose: it follows -fvisibility like these
+/// registrars do, so a module that shares the registry also exports its registrars, which keeps
+/// glibc from unloading it. A shared registry with hidden registrars dangles after dlclose.
 template <class T>
 struct VIDE_DLL_EXPORT StartupInstance {
 	static inline const T instance{};
@@ -329,7 +330,7 @@ struct PolymorphicRegistry {
 	}
 };
 
-// forward decls for archives from vide.hpp
+// Defined in details/archive_base.hpp
 class InputArchiveBase;
 class OutputArchiveBase;
 
@@ -441,6 +442,7 @@ consteval bool registerType(archive_list<Archives...>) {
 	} else {
 		(bindArchive<Archives, T>(), ...);
 	}
+
 	return true;
 }
 

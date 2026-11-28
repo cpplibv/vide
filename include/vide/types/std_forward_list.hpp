@@ -16,15 +16,12 @@ struct serializer<std::forward_list<T, A>> {
 	template <class Archive>
 	static void serialize(Archive& ar, std::forward_list<T, A>& forward_list, std::uint32_t) {
 		if constexpr (Archive::is_output) {
-			// write the size - note that this is slow because we need to traverse
-			// the entire list. there are ways we could avoid this but this was chosen
-			// since it works in the most general fashion with any archive type
+			// An extra pass for the size: forward_list does not know its own
 			ar.size_tag(static_cast<std::size_t>(std::distance(forward_list.begin(), forward_list.end())));
-
-			// write the list
 			for (const auto& i : forward_list)
 				ar(i);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			const auto size = ar.size_tag();
 			const auto reservable = ar.template safe_to_reserve<T>(size);
 

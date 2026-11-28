@@ -12,7 +12,7 @@ Fast, hardened against malicious input, easy to extend and free of external depe
 
 > [!WARNING]
 > **v4.0.0 is experimental.** It reworks the serialization entry point and the archive internals.
-> The API may still change before v4 is final, and data written by some versioned serializers
+> The API may still change before v4 is final, and the data of several archives and serializers
 > changed (see [Release notes](#release-notes)). The latest non-experimental release is **v3.1.0**.
 
 ## Features
@@ -589,6 +589,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Free serialization functions become `vide::serializer<T>` specializations
 - `VIDE_CLASS_VERSION` becomes `serialize_class_version`; versioned serializers without one no longer store a version, so their data has to be re-saved
 - Code using polymorphic pointers or `VIDE_REGISTER_TYPE` includes `vide/types/polymorphic.hpp` explicitly
+- `VIDE_REGISTER_TYPE_WITH_NAME(T, "name")` becomes `VIDE_REGISTER_TYPE_WITH_NAME("name", T)`; `VIDE_REGISTER_POLYMORPHIC_RELATION` is gone
 - Custom text archives provide public `setNextName`, `startNode` and `finishNode`
 - `ar(vide::make_nvp("x", x))` and `ar(VIDE_NVP(x))` become `ar.nvp("x", x)`
 - `ar(vide::base_class<B>(this))` becomes `ar.template base_class<B>(this)`, the same for `virtual_base_class`
@@ -609,7 +610,8 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Enum domain enumerators become annotations: `enum class E { a, b, serialize_end_value }` becomes
   `enum class E { a, b, count [[=vide::end_value]] }` or `enum class [[=vide::enumerators]] E { a, b }`, the same for
   `serialize_max_value` and `serialize_unbounded` (`[[=vide::unbounded]]` on the enum); the
-  `serialize_enum_*` free functions become `vide::enum_domain_of<E>` specializations
+  `serialize_enum_*` free functions become `vide::enum_domain_of<E>` specializations.
+  `VIDE_STRICT_ENUM_VALUE_SET` becomes `VIDE_STRICT_ENUM_DOMAIN`
 
 ## Roadmap
 
@@ -624,7 +626,6 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 ### 4.0.0 (experimental)
 
 - Breaking: `vide::serializer<T>` is the only serialization entry point; free `serialize`, `save`, `load` and `*_minimal` functions are no longer used. Member functions work as before
-- Breaking: The unspecialized `vide::serializer<T>` is empty; types with member functions have no `serializer<T>::serialize`
 - Breaking: Remove `VIDE_CLASS_VERSION`; `serialize_class_version` on the type or on its `vide::serializer<T>` is the only class version
 - Breaking: Versioned serializers without `serialize_class_version` no longer store a version, which changes their data
 - Breaking: `vide.hpp` and the archive headers no longer include `types/polymorphic.hpp`
@@ -637,7 +638,6 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Enum domains are annotations: `[[=vide::unbounded]]`, `[[=vide::end_value(N)]]` and `[[=vide::max_value(N)]]` on the enum or bare `[[=vide::end_value]]` / `[[=vide::max_value]]` on an enumerator replace the `serialize_unbounded`, `serialize_end_value` and `serialize_max_value` enumerators
 - Breaking: Specializations of `vide::enum_domain_of` replace the `serialize_enum_unbounded`, `serialize_enum_end_value`, `serialize_enum_max_value` and `serialize_enum_verify` free functions; `vide::valid_if(predicate)` replaces `serialize_enum_verify`
 - Breaking: Under `VIDE_STRICT_ENUM_DOMAIN` an enum without a domain accepts its declared enumerators instead of failing to compile
-- Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
 - Breaking: Remove `vide::NameValuePair`, `vide::make_nvp`, `VIDE_NVP` and `vide/nvp.hpp`; `ar.nvp("name", value)` names values
 - Breaking: Remove the `IgnoreNVP` archive flag and the `ignores_nvp` archive trait
 - Breaking: Remove `vide::defer`, `vide::binary_data`, `vide::make_size_tag` and `vide::make_map_item`; `ar.defer(value)` and `ar.binary_data(data, size)` replace the first two
@@ -646,7 +646,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: `[[=vide::reflect]]` on the class replaces `using serialize_enable_reflection = void` for reflection based serialization, and derived classes no longer inherit it
 - Breaking: Custom smart pointer serializers pass `vide::util::object_type<T>` to `StoredInputPointer::assign` instead of `typeid(T)`; `vide::util::type_name<T>` replaces `vide::util::demangledName<T>()`
 - Breaking: Remove `VIDE_REGISTER_POLYMORPHIC_RELATION`; a registered type converts to its public bases without `base_class` calls or relations
-- Breaking: Custom smart pointers to polymorphic types specialize `vide::smart_ptr_traits` instead of `vide::serializer`; `vide::detail::PolymorphicCasters` and `getBindingMapOutput` are removed
+- Breaking: Custom smart pointers to polymorphic types specialize `vide::smart_ptr_traits` instead of providing their own save and load functions; `vide::detail::PolymorphicCasters` and `getBindingMapOutput` are removed
 - Breaking: `VIDE_REGISTER_TYPE` stores the qualified name of the type instead of the macro argument as written, which changes the data of types registered through an alias, without full qualification or inside an inline namespace
 - Breaking: Template specializations, local types and types in unnamed namespaces need `VIDE_REGISTER_TYPE_WITH_NAME`
 - Breaking: `VIDE_REGISTER_TYPE_WITH_NAME(Name, Type)` takes the name first, so the type may contain commas
@@ -666,6 +666,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: XML archives throw on saving a name that is not a valid XML name (`"1st"`, `"two words"`) instead of writing an invalid document; a name with whitespace did not even load back
 - Breaking: Text archive internals (`saveValue`, `loadValue`, `writeName`, `makeArray`, `loadSize`, `getNodeName`, ...) are private; custom proxies and archives use the archive API
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
+- Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations
 - Add: boost `flat_multiset` serializer
@@ -702,7 +703,6 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Fix: Linux build
 - Fix: Proxy archives preferring their forwarding `process_as` over a derived proxy's overload for a const type
 - Fix: `types/std_queue.hpp` missing the serializer of `std::priority_queue`'s default container
-- Fix: Missing RapidJSON headers in the installed package
 - Fix: Reflection based serialization dropping validator annotations constrained to the member type, like one that accepts ranges only
 - Build: `CMAKE_COLOR_DIAGNOSTICS` replaces `VIDE_FORCE_COLORED_OUTPUT`, `CMAKE_LINKER_TYPE` replaces `VIDE_ALTERNATIVE_LINKER`
 - Build: `VIDE_SKIP_PERFORMANCE_COMPARISON` becomes the opt-in `VIDE_BUILD_PERFORMANCE_COMPARISON`; new opt-in `VIDE_BUILD_PORTABILITY_TEST`

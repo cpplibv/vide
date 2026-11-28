@@ -14,14 +14,15 @@ struct serializer<std::valarray<T>> {
 	template <class Archive>
 	static void serialize(Archive& ar, std::valarray<T>& valarray, std::uint32_t) {
 		if constexpr (Archive::is_output) {
-			ar.size_tag(valarray.size()); // number of elements
+			ar.size_tag(valarray.size());
 
 			if constexpr (Archive::template supports_binary<T>)
 				ar.binary_data(std::begin(valarray), valarray.size());
 			else
 				for (const auto& i : valarray)
 					ar(i);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			const auto size = ar.size_tag();
 
 			if constexpr (Archive::template supports_binary<T>) {
@@ -37,7 +38,7 @@ struct serializer<std::valarray<T>> {
 						ar(element);
 
 				} else {
-					// std::valarray doesnt play nicely with modifications so fallback to vector emplace_back
+					// valarray cannot grow element by element: collect into a vector first
 					std::vector<T> temp;
 					temp.reserve(reservable);
 					for (typename Archive::size_type i = 0; i < size; ++i) {
@@ -45,7 +46,7 @@ struct serializer<std::valarray<T>> {
 						ar(element);
 					}
 
-					// Resize is now safe as we successfully extracted this from the archive
+					// Every element loaded, so size is backed by the input now
 					valarray.resize(size);
 					for (typename Archive::size_type i = 0; i < size; ++i)
 						valarray[i] = std::move(temp[i]);

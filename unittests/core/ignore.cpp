@@ -38,14 +38,16 @@ struct Ignoring {
 		ar.nvp("v1", v1);
 		if constexpr (Archive::is_output) {
 			ar.nvp("named", named);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			ar.template nvp_ignore<int>("named");
 			named = v0 + 2;
 		}
 		ar.nvp("v2", v2);
 		if constexpr (Archive::is_output) {
 			ar(unnamed);
-		} else {
+
+		} else { // --- Archive::is_input ---
 			ar.template ignore<int>();
 			unnamed = v0 + 4;
 		}

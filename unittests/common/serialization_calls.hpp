@@ -156,6 +156,7 @@ void count_instances(const T& value, std::size_t& count, std::unordered_set<cons
 				count_instances<S>(value.[:base:], count, visited_pointees);
 			}
 		}
+
 		template for (constexpr auto member : std::define_static_array(
 				std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::unchecked())))
 			count_instances<S>(value.[:member:], count, visited_pointees);

@@ -288,6 +288,7 @@ CreatedPointer<Pointer> createRegistered([[maybe_unused]] detail::StoredInputPoi
 			auto* element = static_cast<T*>(serializers.upcast(object, typeid(T)));
 			Pointer owner = Traits::share(made, element);
 			stored->assign(std::move(made), serializers.objectType, &Traits::tag, serializers.upcast, object);
+
 			return {std::move(owner), object};
 		}
 	} else {
@@ -295,6 +296,7 @@ CreatedPointer<Pointer> createRegistered([[maybe_unused]] detail::StoredInputPoi
 		Pointer owner = Traits::adopt(static_cast<T*>(element));
 		if constexpr (Traits::shared)
 			stored->assign(owner, serializers.objectType, &Traits::tag, serializers.upcast, object);
+
 		return {std::move(owner), object};
 	}
 }
@@ -305,6 +307,7 @@ Pointer shareLoaded(detail::StoredInputPointer& stored, std::uint32_t ref) {
 	using T = typename Traits::element_type;
 
 	auto* element = static_cast<T*>(getLoadedElement(stored, ref, util::object_type<T>, Traits::tag));
+
 	if constexpr (makes_owner<Traits>) {
 		typename Traits::stored_type owner;
 		stored.copyTo(&owner);
@@ -332,7 +335,9 @@ void loadPolymorphicPointer(Archive& ar, Pointer& var) {
 			var = shareLoaded<Traits, Pointer>(stored_, ref);
 			return;
 		}
+
 		stored = &stored_;
+
 	} else {
 		bool valid;
 		ar.nvp("valid", valid);
@@ -355,6 +360,7 @@ void loadPolymorphicPointer(Archive& ar, Pointer& var) {
 			ar.nvp("data", *static_cast<std::remove_const_t<T>*>(created.object));
 			var = std::move(created.owner);
 		}
+
 		return;
 	}
 

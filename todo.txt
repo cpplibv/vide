@@ -4,6 +4,7 @@
 20220623 :  7:27
 20240502 : 10:07
 20240506 : 22:30
+20261128 : 18:00
 
 
 
@@ -13,22 +14,21 @@
 
 
 
-- reflection: Rework enum validation to rely more on reflection
-  - Replace unbounded_enumerator, end_value_enumerator and max_value_enumerator validation with attribute reflection
+
+
+
+Element validation
+	Container serializer functions must accept another
+			validation function (TYPE ERASED! To not permutate)
+	the element validation solution
+		OR element substitute serializer
+
+	maybe also collapse the validators chain to a single composition (maybe even add operator && support)
 
 
 
 
-cleanup cmake, confirm to a proper modern design
-	ensure vide works with CPM https://github.com/cpm-cmake/CPM.cmake
-
-review/remove threading
-	replace static_object with function static pattern
-	(the only place it should have been used is polymorphic type registration)
-	which is startup or dll load time
-
-
-
+vide: On exception include the "stack trace" of archive and serialization stack
 
 
 vide: polymorphic with proxy archives?
@@ -36,109 +36,13 @@ vide: polymorphic with proxy archives?
 vide: ar.peek<T>() (load without progressing the input it (binary)/array index (text))
 vide: archive.eof() or some API to check if the whole of the buffer was consumed
 
-vide: Make sure binary_data does not swap bytes for floating points numbers
-
 vide: Archive.reset() (close archive, and clear every state in the archive, but keep allocated memory, make it reusable)
 vide: Archive.finish() or .flush() similar to reset()
-vide: archive.binary_data(ptr, size) and archive.binary_data(name, ptr, size) dependent name or function for BinaryData, cleanup BinaryData
 vide: archive.enable_trace(): detailed exception (try-catch and append debug info in every serializer), as this might be heavy it might need to be a compile time flag not runtime
 
 vide: visiting_archive
 vide: force inlines
 
-Better document:
-	validate_read_size
-	safe_to_reserve
-	is_binary_archive
-	maximumBinaryReadSize
-
-cleanup SizeTag
-
 vide: std::vector<std::byte> should be base64 serialized in JSON/XML
 	(any std::ranges::contiguous_range of std::byte)
 
-Merge/Implement the following PRs:
-	https://github.com/USCiLab/cereal/pull/641 Use unordered containers and remove std::function from polymorphic_impl.hpp
-
-Think about it:
-	https://github.com/USCiLab/cereal/pull/321 Json/XML Archive improvement (basically only the stack info is relevant improvement)
-		| it will be implemented differently, but there should be a full error stack
-
-
-------
-
-Helpers for smart pointers, currently their serializer functions
-	are pretty rough
-	"traits" class could help
-	| OR, we might be able to remap onto a single type
-	like weak_ptr is just shared_ptr, type erasure could happen
-	before (its similar to "traits" but maybe less work, more generic)
-
-
-struct Traits {
-	template <typename T>
-	using SmartPointer = std::shared_ptr<T>;
-	auto toStorage(auto var) {
-		return var;
-	}
-	const void* address(const auto& var) {
-		return var.get();
-	}
-};
-
-/// Saving std::shared_ptr for non-polymorphic types
-template <class Archive, class T>
-		requires (!std::is_polymorphic_v<T>)
-inline void VIDE_FUNCTION_NAME_SAVE(Archive& ar, const my::shared_ptr<T>& var) {
-	if (!var) {
-		ar.nvp("ref", std::uint32_t{0});
-		return;
-	}
-
-	const auto* objectAddress = Traits::address(var);
-	const auto [stored, ref, new_] = ar.registerSmartPointer(objectAddress);
-	ar.nvp("ref", ref);
-	if (new_) {
-		stored.assign(Traits::toStorage(var));
-		ar.nvp("data", *var);
-	}
- }
-
-/// Loading std::shared_ptr for non-polymorphic types
-template <class Archive, class T>
-		requires (!std::is_polymorphic_v<T>)
-inline void VIDE_FUNCTION_NAME_LOAD(Archive& ar, my::shared_ptr<T>& var) {
-	std::uint32_t ref;
-	ar.nvp("ref", ref);
-	if (ref == 0) {
-		var = nullptr;
-		return;
-	}
-
-	const auto [stored, new_] = ar.registerSmartPointer(ref);
-	if (new_) {
-		using NonConstT = std::remove_const_t<T>;
-		// TODO P2: switch to make_shared_for_overwrite
-		//		auto realPtr = std::make_shared<Storage<NonConstT>>();
-		//		::vide::access::construct<T>(realPtr.get());
-		//		auto ptr = std::shared_ptr<NonConstT>(realPtr, reinterpret_cast<NonConstT>(realPtr.get().data));
-		Traits::SmartPointer<NonConstT> ptr(::vide::access::construct<NonConstT>());
-		NonConstT* objectAddress = Traits::address(ptr);
-		stored.assign(Traits::toStorage(ptr), typeid(T), &type_tag_my_shared_ptr);
-		var = std::move(ptr);
-		ar.nvp("data", *objectAddress);
-		return;
-	}
-
-	if (stored.pointerType != &type_tag_my_shared_ptr)
-		throw vide::Exception(
-				"Type mismatch. Non-polymorphic pointer type '" + std::string(type_tag_my_shared_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as a different '" +
-				std::string(stored.pointerType->name) + "' pointer type.");
-
-	if (stored.objectType != typeid(T)) // This check also handles any polymorphic mismatch
-		throw vide::Exception(
-				"Type mismatch. Non-polymorphic '" + std::string(type_tag_my_shared_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as type '" +
-				vide::util::demangle(stored.objectType.name()) + "' is now requested as type '" + vide::util::demangledName<T>() + "'.");
-
-	stored.copyTo(&var);
-}

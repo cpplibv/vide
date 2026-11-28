@@ -146,6 +146,16 @@ void count_instances(const T& value, std::size_t& count, std::unordered_set<cons
 		if (value && visited_pointees.insert(std::addressof(*value)).second)
 			count_instances<S>(*value, count, visited_pointees);
 	} else if constexpr (std::is_class_v<T> && !std::is_union_v<T>) {
+		template for (constexpr auto base : std::define_static_array(
+				std::meta::bases_of(^^T, std::meta::access_context::unchecked()))) {
+			// One subobject however many paths of a diamond reach it
+			if constexpr (std::meta::is_virtual(base)) {
+				if (visited_pointees.insert(std::addressof(value.[:base:])).second)
+					count_instances<S>(value.[:base:], count, visited_pointees);
+			} else {
+				count_instances<S>(value.[:base:], count, visited_pointees);
+			}
+		}
 		template for (constexpr auto member : std::define_static_array(
 				std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::unchecked())))
 			count_instances<S>(value.[:member:], count, visited_pointees);
@@ -155,7 +165,7 @@ void count_instances(const T& value, std::size_t& count, std::unordered_set<cons
 } // namespace detail
 
 /// Number of S objects in value: as elements, pair / tuple members, optional and variant contents, container adapter
-/// elements, pointees (each once) and data members of other classes
+/// elements, pointees (each once), base subobjects (virtual ones once) and data members of other classes
 template <typename S, typename T>
 [[nodiscard]] std::size_t count_instances(const T& value) {
 	std::size_t count = 0;

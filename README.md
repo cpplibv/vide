@@ -395,8 +395,7 @@ Besides values, `process_as` also sees the tags created by the archive API, so t
 ```cpp
 #include <vide/types/reflection.hpp>
 
-struct Settings {
-	using serialize_enable_reflection = void;
+struct [[=vide::reflect]] Settings {
 	static constexpr std::uint32_t serialize_class_version = 1;
 
 	[[=vide::notnull]] std::shared_ptr<Theme> theme;
@@ -405,7 +404,10 @@ struct Settings {
 };
 ```
 
-Every non-static data member is serialized by name. Validators attach as annotations.
+Public bases are serialized first, as `ar.base_class<B>(this)` (`virtual_base_class` for virtual ones) would;
+an empty base without a serializer is skipped, a non-public one is a compile error. Then every non-static data member
+is serialized by name. Validators attach as annotations. The annotation is not inherited: a derived class opts in on
+its own.
 
 ## Polymorphism
 
@@ -522,6 +524,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - `ar(vide::base_class<B>(this))` becomes `ar.template base_class<B>(this)`, the same for `virtual_base_class`
 - `ar(vide::defer(x))` becomes `ar.defer(x)`; `ar(vide::binary_data(p, n * sizeof(T)))` becomes `ar.binary_data(p, n)`
 - Archives drop the `IgnoreNVP` flag, proxy archives the `ignores_nvp` trait; `is_binary_archive` replaces it
+- `using serialize_enable_reflection = void;` becomes `[[=vide::reflect]]` on the class; reflected classes now serialize their bases too, which changes their data
 
 ## Roadmap
 
@@ -552,6 +555,8 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Remove `vide::defer`, `vide::binary_data`, `vide::make_size_tag` and `vide::make_map_item`; `ar.defer(value)` and `ar.binary_data(data, size)` replace the first two
 - Breaking: Rename `vide::base_class` and `vide::virtual_base_class` to `vide::BaseClass` and `vide::VirtualBaseClass`; `ar.base_class<B>(this)` and `ar.virtual_base_class<B>(this)` are unchanged
 - Breaking: `vide::BinaryData` is templated on the element size instead of the pointer type and holds an element count instead of a byte count
+- Breaking: `[[=vide::reflect]]` on the class replaces `using serialize_enable_reflection = void` for reflection based serialization, and derived classes no longer inherit it
+- Breaking fix: Reflection based serialization includes public base classes, which changes the data of reflected classes with bases; a non-public base is a compile error
 - Breaking fix: Portable binary keeps the element order of C arrays saved in the non-native byte order; v3 stored them reversed, so such data loads reversed
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
@@ -571,6 +576,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Fix: Proxy archives preferring their forwarding `process_as` over a derived proxy's overload for a const type
 - Fix: `types/std_queue.hpp` missing the serializer of `std::priority_queue`'s default container
 - Fix: Missing RapidJSON headers in the installed package
+- Fix: Reflection based serialization dropping validator annotations constrained to the member type, like one that accepts ranges only
 - Build: `CMAKE_COLOR_DIAGNOSTICS` replaces `VIDE_FORCE_COLORED_OUTPUT`, `CMAKE_LINKER_TYPE` replaces `VIDE_ALTERNATIVE_LINKER`
 - Build: `VIDE_SKIP_PERFORMANCE_COMPARISON` becomes the opt-in `VIDE_BUILD_PERFORMANCE_COMPARISON`; new opt-in `VIDE_BUILD_PORTABILITY_TEST`
 - Build: Package files install to `share/cmake/vide`; the default build type is only set when vide is the top level project

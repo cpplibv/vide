@@ -264,7 +264,7 @@ Deferred values are stored without a name, in the order they were deferred; save
 | `vide/archives/json.hpp` | `JSONOutputArchive`, `JSONInputArchive` | Human readable (RapidJSON) |
 | `vide/archives/xml.hpp` | `XMLOutputArchive`, `XMLInputArchive` | Human readable (RapidXML) |
 | `vide/archives/binary.hpp` | `BinaryOutputArchive`, `BinaryInputArchive` | Fastest and most compact; same endianness only |
-| `vide/archives/portable_binary.hpp` | `PortableBinaryOutputArchive`, `PortableBinaryInputArchive` | Binary, portable across endianness |
+| `vide/archives/portable_binary.hpp` | `PortableBinaryOutputArchive`, `PortableBinaryInputArchive` | Binary, big endian on every machine |
 | `vide/archives/proxy_archive.hpp` | `ProxyArchive<CRTP, Ar>` | Base for [proxy archives](#proxy-archives) |
 
 Text archives complete their output on destruction, so keep them in a scope.
@@ -280,12 +280,8 @@ Text archives complete their output on destruction, so keep them in a scope.
   state and formatting flags of the stream
 - Truncated input, a failed write and a `bool` byte other than `0` and `1` throw `vide::Exception`
 
-Portable binary starts with one byte that records the byte order of the data (`0` big, `1` little endian), and
-its input archive loads either order into the native one. Floating point has to be IEEE 754.
-
-```cpp
-vide::PortableBinaryOutputArchive ar(stream, std::endian::big); // Native byte order by default
-```
+Portable binary stores every value big endian (network byte order), so little endian machines swap the bytes
+on both save and load. Floating point has to be IEEE 754.
 
 ## Supported types
 
@@ -543,8 +539,9 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - `ar(vide::defer(x))` becomes `ar.defer(x)`; `ar(vide::binary_data(p, n * sizeof(T)))` becomes `ar.binary_data(p, n)`
 - Archives drop the `IgnoreNVP` flag, proxy archives the `ignores_nvp` trait; `is_binary_archive` replaces it
 - `using serialize_enable_reflection = void;` becomes `[[=vide::reflect]]` on the class; reflected classes now serialize their bases too, which changes their data
-- `PortableBinaryOutputArchive::Options::BigEndian()` becomes `std::endian::big`, `LittleEndian()` `std::endian::little`;
-  `PortableBinaryInputArchive` takes no options
+- The portable binary archives take no options; their data is always big endian and has no leading byte order marker.
+  Data saved big endian by 3.x loads after skipping its first byte (`stream.ignore(1)`), unless it holds C arrays;
+  other data has to be re-saved
 - `saveBinary(data, bytes)` and `loadBinary(data, bytes)` of the binary archives become `ar.binary_data(data, size)`
 - Custom binary input archives rename `maximumBinaryReadSize()` to `unread_bytes()`
 
@@ -581,8 +578,8 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Custom smart pointer serializers pass `vide::util::object_type<T>` to `StoredInputPointer::assign` instead of `typeid(T)`; `vide::util::type_name<T>` replaces `vide::util::demangledName<T>()`
 - Breaking fix: Reflection based serialization includes public base classes, which changes the data of reflected classes with bases; a non-public base is a compile error
 - Breaking fix: Portable binary keeps the element order of C arrays saved in the non-native byte order; v3 stored them reversed, so such data loads reversed
-- Breaking: `PortableBinaryOutputArchive` takes its byte order as `std::endian` instead of `Options`
-- Breaking: `PortableBinaryInputArchive` takes no `Options` and always loads into the native byte order
+- Breaking: Portable binary always stores big endian (network byte order) and drops the leading byte order marker, which changes its data
+- Breaking: Remove the `Options` of the portable binary archives
 - Breaking: Remove `saveBinary` and `loadBinary` from the binary archives; `ar.binary_data(data, size)` replaces them
 - Breaking: Rename `maximumBinaryReadSize()` of the binary input archives to `unread_bytes()`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
@@ -591,8 +588,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: boost `flat_multiset` serializer
 - Improve: Faster compilation of serializer lookup and polymorphic registration
 - Improve: Shallower call stacks, easier to step through in a debugger
-- Improve: Faster portable binary saving in the non-native byte order
-- Fix: Portable binary input rejects a byte order marker other than `0` and `1`
+- Improve: Faster portable binary on little endian machines
 - Improve: A missing serializer or an incomplete type is a single compile error that names the type and the archive
 - Improve: Serializing an enum known only from an opaque declaration (`enum class E;`) is a compile error instead of skipping its domain validation
 - Improve: Compile errors name the types involved for clashing member serializers, clashing or (strict mode) missing enum domains, raw pointers and smart pointers over `VIDE_SMART_PTR_MAX_SIZE`

@@ -6,7 +6,6 @@
 #include <vide/types/std_map.hpp>
 #include <vide/types/std_vector.hpp>
 
-#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -20,8 +19,6 @@
 namespace { // -------------------------------------------------------------------------------------
 
 constexpr const char* data_file = "portable.vide";
-
-constexpr std::endian foreign_order = std::endian::native == std::endian::little ? std::endian::big : std::endian::little;
 
 struct Point {
 	std::int32_t x = 0;
@@ -76,23 +73,19 @@ int main(int argc, char** argv) {
 	const std::string_view command = argv[1];
 	std::cerr << "Portability test: " << command << ", " << argv[2] << " bit\n";
 
-	// Two archives back to back: native byte order, then the foreign one
 	if (command == "save") {
 		std::ofstream os(data_file, std::ios::binary);
 		vide::PortableBinaryOutputArchive{os}(expected_payload());
-		vide::PortableBinaryOutputArchive{os, foreign_order}(expected_payload());
 		return os ? 0 : 1;
 	}
 
 	if (command == "load") {
 		std::ifstream is(data_file, std::ios::binary);
-		for (const auto* order : {"native", "foreign"}) {
-			if (vide::PortableBinaryInputArchive{is}.load<Payload>() != expected_payload()) {
-				std::cerr << "Data saved in the " << order << " byte order loaded differently\n";
-				return 1;
-			}
-		}
-		return 0;
+		if (vide::PortableBinaryInputArchive{is}.load<Payload>() == expected_payload())
+			return 0;
+
+		std::cerr << "Loaded data differs from the saved one\n";
+		return 1;
 	}
 
 	if (command == "remove")

@@ -10,7 +10,6 @@
 #include <deque>
 #include <string>
 #include <tuple>
-#include <type_traits>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -60,10 +59,7 @@ TEST_CASE_TEMPLATE("bool", Ar, VIDE_BINARY_ARCHIVES) {
 	}
 
 	SUBCASE("an invalid byte throws on load, naming its position") {
-		// Offsets of the bool bytes in the data; the portable archive starts with one byte of endianness
-		const int header = std::is_same_v<Ar, BinaryArchives> ? 0 : 1;
-		for (const int bool_offset : {0, 1, 2, 3, 4, 9, 10, 11, 12, 17, 18, 19, 20}) {
-			const int offset = bool_offset + header;
+		for (const int offset : {0, 1, 2, 3, 4, 9, 10, 11, 12, 17, 18, 19, 20}) { // The bool bytes in the data
 			CAPTURE(offset);
 			std::string data = save<Ar>(BoolOwner{0});
 			data[static_cast<std::size_t>(offset)] = 2;

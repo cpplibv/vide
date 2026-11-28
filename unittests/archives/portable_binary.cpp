@@ -14,10 +14,8 @@
 #include <cstring>
 #include <initializer_list>
 #include <map>
-#include <ostream>
 #include <sstream>
 #include <string>
-#include <tuple>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -31,17 +29,6 @@
 
 
 namespace { // -------------------------------------------------------------------------------------
-
-constexpr std::endian foreign_order = std::endian::native == std::endian::little ? std::endian::big : std::endian::little;
-
-/// Saves in the byte order of the other kind of machine, so every value takes the swapping paths of both archives
-class ForeignPortableBinaryOutputArchive : public vide::PortableBinaryOutputArchive {
-public:
-	explicit ForeignPortableBinaryOutputArchive(std::ostream& stream) :
-		PortableBinaryOutputArchive(stream, foreign_order) {}
-};
-
-using ForeignPortableBinaryArchives = Archives<vide::PortableBinaryInputArchive, ForeignPortableBinaryOutputArchive>;
 
 template <typename T>
 [[nodiscard]] T byte_swapped(T value) {
@@ -70,14 +57,10 @@ template <typename T>
 	return result;
 }
 
-/// Archive content of values saved in byte order
-[[nodiscard]] std::string save_in(std::endian order, const auto&... values) {
-	std::ostringstream os;
-	{
-		vide::PortableBinaryOutputArchive ar(os, order);
-		(ar(values), ...);
-	}
-	return std::move(os).str();
+/// Value as it is stored: big endian
+template <typename T>
+[[nodiscard]] T to_big_endian(T value) {
+	return std::endian::native == std::endian::big ? value : byte_swapped(value);
 }
 
 struct CArrayOwner {
@@ -93,25 +76,15 @@ struct CArrayOwner {
 
 } // namespace -------------------------------------------------------------------------------------
 
-TYPE_TO_STRING_AS("foreign portable_binary", ForeignPortableBinaryArchives);
-
 TEST_CASE("portable binary layout") {
-	SUBCASE("big endian") {
-		CHECK_EQ(save_in(std::endian::big), bytes({0}));
-		CHECK_EQ(save_in(std::endian::big, std::uint32_t{0x01020304}, std::uint16_t{0x0A0B}, true),
-				bytes({0, 0x01, 0x02, 0x03, 0x04, 0x0A, 0x0B, 1}));
-	}
-
-	SUBCASE("little endian") {
-		CHECK_EQ(save_in(std::endian::little), bytes({1}));
-		CHECK_EQ(save_in(std::endian::little, std::uint32_t{0x01020304}, std::uint16_t{0x0A0B}, true),
-				bytes({1, 0x04, 0x03, 0x02, 0x01, 0x0B, 0x0A, 1}));
-	}
+	CHECK_EQ(save<PortableBinaryArchives>(std::uint32_t{0x01020304}), bytes({0x01, 0x02, 0x03, 0x04}));
+	CHECK_EQ(save<PortableBinaryArchives>(std::int16_t{-2}), bytes({0xFF, 0xFE}));
+	CHECK_EQ(save<PortableBinaryArchives>(true), bytes({1}));
+	CHECK_EQ(save<PortableBinaryArchives>(1.0), bytes({0x3F, 0xF0, 0, 0, 0, 0, 0, 0}));
 
 	SUBCASE("C arrays keep their element order, each element swapped on its own") {
 		const std::uint16_t values[3] = {0x0102, 0x0304, 0x0506};
-		CHECK_EQ(save_in(std::endian::big, values), bytes({0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06}));
-		CHECK_EQ(save_in(std::endian::little, values), bytes({1, 0x02, 0x01, 0x04, 0x03, 0x06, 0x05}));
+		CHECK_EQ(save<PortableBinaryArchives>(values), bytes({0x01, 0x02, 0x03, 0x04, 0x05, 0x06}));
 	}
 
 	SUBCASE("binary_data swaps each element, also past one buffer of swapped bytes") {
@@ -121,21 +94,22 @@ TEST_CASE("portable binary layout") {
 
 		std::ostringstream os;
 		{
-			vide::PortableBinaryOutputArchive ar(os, std::endian::big);
+			vide::PortableBinaryOutputArchive ar(os);
 			ar.binary_data(elements.data(), elements.size());
 		}
 		const std::string data = std::move(os).str();
 
-		REQUIRE_EQ(data.size(), 1 + elements.size() * sizeof(std::uint32_t));
+		REQUIRE_EQ(data.size(), elements.size() * sizeof(std::uint32_t));
 		for (std::size_t i = 0; i < elements.size(); ++i) {
-			std::uint32_t big_endian;
-			std::memcpy(&big_endian, data.data() + 1 + i * sizeof(std::uint32_t), sizeof(big_endian));
-			CHECK_EQ(std::endian::native == std::endian::big ? big_endian : byte_swapped(big_endian), elements[i]);
+			std::uint32_t stored;
+			std::memcpy(&stored, data.data() + i * sizeof(std::uint32_t), sizeof(stored));
+			CHECK_EQ(stored, to_big_endian(elements[i]));
 		}
 	}
 }
 
-TEST_CASE_TEMPLATE("portable binary round trip", Ar, PortableBinaryArchives, ForeignPortableBinaryArchives) {
+TEST_CASE("portable binary round trip") {
+	using Ar = PortableBinaryArchives;
 	auto gen = test_rng();
 
 	SUBCASE("arithmetic values") {
@@ -170,30 +144,15 @@ TEST_CASE_TEMPLATE("portable binary round trip", Ar, PortableBinaryArchives, For
 	}
 }
 
-TEST_CASE("portable binary loads hand made data of the foreign byte order") {
+TEST_CASE("portable binary loads hand made big endian data") {
 	auto gen = test_rng();
 
 	for_each_type<bool, std::uint8_t, std::int8_t, std::uint16_t, std::int16_t, std::uint32_t, std::int32_t,
 			std::uint64_t, std::int64_t, float, double>([&]<typename T> {
 		for (int i = 0; i < 100; ++i) {
 			const T value = random_value<T>(gen);
-
-			// The marker names the foreign byte order, the value is swapped accordingly
-			std::ostringstream os;
-			{
-				vide::BinaryOutputArchive ar(os);
-				ar(static_cast<std::uint8_t>(foreign_order == std::endian::little));
-				ar(byte_swapped(value));
-			}
-
-			CHECK_EQ(bits(load<PortableBinaryArchives, T>(std::move(os).str())), bits(value));
+			const std::string data = save<BinaryArchives>(to_big_endian(value));
+			CHECK_EQ(bits(load<PortableBinaryArchives, T>(data)), bits(value));
 		}
 	});
-}
-
-TEST_CASE("portable binary rejects an invalid byte order marker") {
-	CHECK_THROWS_WITH_AS((std::ignore = load<PortableBinaryArchives, std::uint8_t>(bytes({2, 0}))),
-			"Invalid portable binary byte order marker '2', expected 0 (big endian) or 1 (little endian).", vide::Exception);
-	CHECK_THROWS_WITH_AS((std::ignore = load<PortableBinaryArchives, std::uint8_t>(std::string())),
-			"Failed to read 1 bytes from input stream. Read 0", vide::Exception);
 }

@@ -14,7 +14,6 @@
 #include <streambuf>
 #include <string>
 #include <tuple>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -48,9 +47,6 @@ public:
 	}
 };
 
-template <typename Ar>
-constexpr std::size_t header_size = std::is_same_v<Ar, PortableBinaryArchives> ? 1 : 0;
-
 /// Raw bytes of value, as the binary archive stores it
 template <typename T>
 [[nodiscard]] std::string raw(const T& value) {
@@ -75,7 +71,7 @@ TEST_CASE("binary layout") {
 TEST_CASE_TEMPLATE("binary streams", Ar, VIDE_BINARY_ARCHIVES) {
 	const std::uint32_t value = 0x01020304;
 	const std::string data = save<Ar>(value);
-	REQUIRE_EQ(data.size(), header_size<Ar> + sizeof(value));
+	REQUIRE_EQ(data.size(), sizeof(value));
 
 	SUBCASE("loading starts at the current position of the stream") {
 		std::istringstream is("prefix" + data);
@@ -109,7 +105,6 @@ TEST_CASE_TEMPLATE("binary streams", Ar, VIDE_BINARY_ARCHIVES) {
 		FixedBuffer<3> buffer;
 		std::ostream os(&buffer);
 		typename Ar::output ar(os);
-		const std::string message = "Failed to write 4 bytes to output stream. Wrote " + std::to_string(3 - header_size<Ar>);
-		CHECK_THROWS_WITH_AS(ar(value), message.c_str(), vide::Exception);
+		CHECK_THROWS_WITH_AS(ar(value), "Failed to write 4 bytes to output stream. Wrote 3", vide::Exception);
 	}
 }

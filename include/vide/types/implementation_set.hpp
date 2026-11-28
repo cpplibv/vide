@@ -2,7 +2,8 @@
 
 #pragma once
 
-#include <vide/exception.hpp>
+#include <vide/details/throw.hpp>
+#include <vide/details/traits.hpp>
 
 
 namespace vide { // --------------------------------------------------------------------------------
@@ -31,8 +32,10 @@ inline void implementation_set_load(Archive& ar, SetT& set) {
 		set.emplace_hint(set.end(), std::move(key));
 	}
 
-	if (set.size() != size)
-		throw Exception("Failed to load container with unique key constraint. Found " + std::to_string(size - set.size()) + " duplicate key.");
+	// A multi container keeps every element
+	if constexpr (traits::unique_keys<SetT>)
+		if (set.size() != size)
+			detail::throw_duplicate_keys(size - set.size());
 }
 
 } // namespace vide --------------------------------------------------------------------------------

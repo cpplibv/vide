@@ -30,7 +30,7 @@
 
 #pragma once
 
-#include <vide/exception.hpp>
+#include <vide/details/throw.hpp>
 #include <vide/types/std_string.hpp>
 #include <vide/serializer.hpp>
 
@@ -125,7 +125,7 @@ struct serializer<std::bitset<N>> {
 				try {
 					bits = std::bitset<N>(b);
 				} catch (const std::invalid_argument&) {
-					throw Exception("Invalid bitset data string");
+					detail::throw_exception("Invalid bitset data string");
 				}
 				break;
 			}

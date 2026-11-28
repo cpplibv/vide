@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include <vide/exception.hpp>
+#include <vide/details/throw.hpp>
 
 #include <ranges>
 #include <type_traits>
@@ -16,10 +16,10 @@ struct notnull_t {
 		if constexpr (std::ranges::range<T> && !std::is_convertible_v<T, bool>) {
 			for (const auto& item : var)
 				if (!item)
-					throw vide::Exception("Non-null validation failed during serialization: ranges element is null.");
+					detail::throw_exception("Non-null validation failed during serialization: ranges element is null.");
 		} else {
 			if (!var)
-				throw vide::Exception("Non-null validation failed during serialization: object is null.");
+				detail::throw_exception("Non-null validation failed during serialization: object is null.");
 		}
 	}
 };
@@ -29,7 +29,7 @@ struct notnullrange_t {
 	inline void operator()(const T& var) const {
 		for (const auto& item : var)
 			if (!item)
-				throw vide::Exception("Non-null validation failed during serialization: ranges element is null.");
+				detail::throw_exception("Non-null validation failed during serialization: ranges element is null.");
 	}
 };
 
@@ -37,7 +37,7 @@ struct notempty_t {
 	template <typename T>
 	inline void operator()(const T& var) const {
 		if (var.empty())
-			throw vide::Exception("Non-empty validation failed during serialization: object is empty.");
+			detail::throw_exception("Non-empty validation failed during serialization: object is empty.");
 	}
 };
 
@@ -47,7 +47,7 @@ struct maxsize_t {
 	template <typename T>
 	inline void operator()(const T& var) const {
 		if (var.size() > limit)
-			throw vide::Exception("Max size validation failed during serialization: object size exceeds the maximum limit.");
+			detail::throw_exception("Max size validation failed during serialization: object size exceeds the maximum limit.");
 	}
 };
 
@@ -57,7 +57,7 @@ struct minsize_t {
 	template <typename T>
 	inline void operator()(const T& var) const {
 		if (var.size() < limit)
-			throw vide::Exception("Min size validation failed during serialization: object size does not reach the minimum limit.");
+			detail::throw_exception("Min size validation failed during serialization: object size does not reach the minimum limit.");
 	}
 };
 

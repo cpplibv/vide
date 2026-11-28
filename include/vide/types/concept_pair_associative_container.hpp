@@ -2,7 +2,8 @@
 
 #pragma once
 
-#include <vide/exception.hpp>
+#include <vide/details/throw.hpp>
+#include <vide/details/traits.hpp>
 #include <vide/map_item.hpp>
 
 
@@ -37,8 +38,10 @@ inline void implementation_map_load(Archive& ar, Map& map) {
 		map.emplace_hint(map.end(), std::move(key), std::move(value));
 	}
 
-	if (map.size() != size)
-		throw Exception("Failed to load container with unique key constraint. Found " + std::to_string(size - map.size()) + " duplicate key.");
+	// A multi container keeps every element
+	if constexpr (traits::unique_keys<Map>)
+		if (map.size() != size)
+			detail::throw_duplicate_keys(size - map.size());
 }
 
 } // namespace vide --------------------------------------------------------------------------------

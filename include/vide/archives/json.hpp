@@ -2,6 +2,7 @@
 
 #include <vide/concept.hpp>
 #include <vide/details/text_value.hpp>
+#include <vide/details/throw.hpp>
 #include <vide/details/util.hpp>
 #include <vide/exception.hpp>
 #include <vide/macros.hpp>
@@ -231,7 +232,7 @@ public:
 	inline void process_as(As&, const SizeTag<Size>&) {
 		Node& node = nodes.back();
 		if (node.opened && !node.array)
-			throw Exception("JSON archives need ar.size_tag() before any other value of its node.");
+			detail::throw_exception("JSON archives need ar.size_tag() before any other value of its node.");
 		node.array = true;
 	}
 
@@ -382,7 +383,7 @@ private:
 				throwMismatch("string", source);
 			const std::string_view text(source.GetString(), source.GetStringLength());
 			if (detail::from_text(text, value) != std::errc{})
-				throw Exception("JSON string " + detail::quoted_excerpt(text) + " is not a valid " + std::string(util::type_name<T>) + ".");
+				throwInvalidText(text, util::type_name<T>);
 
 		} else if constexpr (std::is_floating_point_v<T>) {
 			if (!source.IsNumber())
@@ -395,12 +396,12 @@ private:
 			if (source.IsUint64()) {
 				const auto number = source.GetUint64();
 				if (!std::in_range<Integer>(number))
-					throwOutOfRange<T>(std::to_string(number));
+					throwOutOfRange(number, util::type_name<T>);
 				value = static_cast<T>(number);
 			} else if (source.IsInt64()) {
 				const auto number = source.GetInt64();
 				if (!std::in_range<Integer>(number))
-					throwOutOfRange<T>(std::to_string(number));
+					throwOutOfRange(number, util::type_name<T>);
 				value = static_cast<T>(number);
 			} else {
 				throwMismatch("integer", source);
@@ -408,9 +409,14 @@ private:
 		}
 	}
 
-	template <class T>
-	[[noreturn]] VIDE_NOINLINE static void throwOutOfRange(const std::string& number) {
-		throw Exception("JSON integer " + number + " is out of the range of " + std::string(util::type_name<T>) + ".");
+	[[noreturn]] VIDE_NOINLINE static void throwInvalidText(std::string_view text, std::string_view typeName) {
+		throw Exception("JSON string " + detail::quoted_excerpt(text) + " is not a valid " + std::string(typeName) + ".");
+	}
+
+	/// Number is the std::uint64_t or std::int64_t read: two instances serve every integer type
+	template <class Number>
+	[[noreturn]] VIDE_NOINLINE static void throwOutOfRange(Number number, std::string_view typeName) {
+		throw Exception("JSON integer " + std::to_string(number) + " is out of the range of " + std::string(typeName) + ".");
 	}
 
 public:

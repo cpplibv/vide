@@ -1,6 +1,6 @@
 #pragma once
 
-#include <vide/exception.hpp>
+#include <vide/details/throw.hpp>
 #include <vide/serializer.hpp>
 
 #include <cstddef>
@@ -33,7 +33,7 @@ struct serializer<std::variant<Types...>> {
 			std::uint8_t index;
 			ar.nvp("type", index);
 			if (index >= sizeof...(Types))
-				throw vide::Exception("Invalid 'index' when deserializing std::variant");
+				detail::throw_exception("Invalid 'index' when deserializing std::variant");
 
 			template for (constexpr std::size_t I : std::views::indices(sizeof...(Types))) {
 				if (I == index) {

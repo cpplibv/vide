@@ -38,6 +38,7 @@
 #include <vide/details/diagnostic.hpp>
 #include <vide/details/polymorphic_helper.hpp>
 #include <vide/details/stored_smart_ptr.hpp>
+#include <vide/details/throw.hpp>
 #include <vide/details/vide_types.hpp>
 #include <vide/exception.hpp>
 #include <vide/macros.hpp>
@@ -249,7 +250,7 @@ public:
 	inline void verify(bool pass, std::string_view message) const {
 		if constexpr (ArchiveType::enforce_validation)
 			if (!pass)
-				throw Exception("Validation failed during serialization: " + std::string(message));
+				detail::throw_validation_failed(message);
 	}
 
 public:
@@ -477,7 +478,7 @@ public:
 	inline void verify(bool pass, std::string_view message) const {
 		if constexpr (ArchiveType::enforce_validation)
 			if (!pass)
-				throw Exception("Validation failed during serialization: " + std::string(message));
+				detail::throw_validation_failed(message);
 	}
 
 	/// Number of T to reserve up front for a container of numElements loaded elements, at most numElements.
@@ -497,7 +498,7 @@ public:
 	inline void validate_read_size(size_type numElements) {
 		const auto requestedBytes = numElements * sizeof(T);
 		if (requestedBytes > static_cast<ArchiveType&>(*this).unread_bytes())
-			throw Exception("Read size validation of " + std::to_string(requestedBytes) + " bytes failed.");
+			detail::throw_read_size_failed(requestedBytes);
 	}
 
 	//! Registers a class version with the archive and serializes it if necessary

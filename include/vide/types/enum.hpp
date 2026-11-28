@@ -15,6 +15,21 @@
 #include <utility>
 
 
+namespace vide::detail { // ------------------------------------------------------------------------
+
+/// long long or unsigned long long: every integer converts to one of the two without loss
+template <class Integer>
+using widened_integer = std::conditional_t<std::is_signed_v<Integer>, long long, unsigned long long>;
+
+/// Value outside the domain of the enum typeName. Integer is a widened_integer: two instances serve every enum
+// Template and VIDE_NOINLINE solely for compile time
+template <class Integer>
+[[noreturn]] VIDE_NOINLINE void throw_enum_out_of_domain(std::string_view typeName, Integer value) {
+	throw Exception("Invalid '" + std::string(typeName) + "' enum value '" + std::to_string(value) + "'. The value is outside the enum domain.");
+}
+
+} // namespace vide::detail ------------------------------------------------------------------------
+
 namespace vide { // --------------------------------------------------------------------------------
 
 namespace detail {
@@ -173,7 +188,7 @@ struct enum_domain {
 			}
 
 			if (fail)
-				throw Exception("Invalid '" + std::string(util::type_name<T>) + "' enum value '" + std::to_string(std::to_underlying(var)) + "'. The value is outside the enum domain.");
+				detail::throw_enum_out_of_domain(util::type_name<T>, static_cast<detail::widened_integer<Underlying>>(underlying));
 		}
 	}
 };

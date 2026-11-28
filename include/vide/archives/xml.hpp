@@ -2,6 +2,7 @@
 
 #include <vide/concept.hpp>
 #include <vide/details/text_value.hpp>
+#include <vide/details/throw.hpp>
 #include <vide/details/util.hpp>
 #include <vide/exception.hpp>
 #include <vide/macros.hpp>
@@ -210,7 +211,7 @@ public:
 	template <class As, class Traits, class Alloc>
 	inline void process_as(As&, const std::basic_string<char, Traits, Alloc>& value) {
 		if (value.find('\0') != std::basic_string<char, Traits, Alloc>::npos)
-			throw Exception("XML archives cannot store a string with a NUL character.");
+			detail::throw_exception("XML archives cannot store a string with a NUL character.");
 
 		startNode();
 		insertType<std::basic_string<char, Traits, Alloc>>();
@@ -329,15 +330,16 @@ private:
 		} else {
 			const auto result = detail::from_text(text, value);
 			if (result == std::errc::result_out_of_range)
-				throwInvalid(element, " is out of the range of " + std::string(util::type_name<T>));
+				throwInvalid(element, " is out of the range of ", util::type_name<T>);
 			if (result != std::errc{})
-				throwInvalid(element, " is not a valid " + std::string(util::type_name<T>));
+				throwInvalid(element, " is not a valid ", util::type_name<T>);
 		}
 	}
 
-	[[noreturn]] VIDE_NOINLINE static void throwInvalid(const Element& element, const std::string& problem) {
+	/// "XML element <x> text 'a' is not a valid int.": problem " is not a valid ", typeName "int"
+	[[noreturn]] VIDE_NOINLINE static void throwInvalid(const Element& element, std::string_view problem, std::string_view typeName = {}) {
 		throw Exception("XML element <" + std::string(detail::xml_name(element)) + "> text " +
-				detail::quoted_excerpt(detail::xml_text(element)) + problem + ".");
+				detail::quoted_excerpt(detail::xml_text(element)) + std::string(problem) + std::string(typeName) + ".");
 	}
 
 public:

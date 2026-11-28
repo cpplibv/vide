@@ -6,6 +6,7 @@
 #include <vide/binary_data.hpp>
 #include <vide/binary_serializable_type.hpp>
 #include <vide/deferred_data.hpp>
+#include <vide/details/throw.hpp>
 #include <vide/details/validation.hpp>
 #include <vide/exception.hpp>
 #include <vide/size_tag.hpp>
@@ -241,7 +242,7 @@ public:
 	inline void verify(bool pass, std::string_view message) const {
 		if constexpr (CRTP::enforce_validation)
 			if (!pass)
-				throw Exception("Validation failed during serialization: " + std::string(message));
+				detail::throw_validation_failed(message);
 	}
 };
 

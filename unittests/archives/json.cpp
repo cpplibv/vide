@@ -278,10 +278,12 @@ TEST_CASE("json errors") {
 	SUBCASE("values of the wrong type") {
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<int>(R"({"v": "1"})")), "Expected JSON integer, found a string.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<int>(R"({"v": 1.5})")), "Expected JSON integer, found a number.", vide::Exception);
+		CHECK_THROWS_WITH_AS((std::ignore = load_member<int>(R"({"v": true})")), "Expected JSON integer, found a bool.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<bool>(R"({"v": 1})")), "Expected JSON bool, found a number.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<double>(R"({"v": null})")), "Expected JSON number, found null.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<std::string>(R"({"v": {}})")), "Expected JSON string, found an object.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<Point>(R"({"v": 1})")), "Expected JSON object or array, found a number.", vide::Exception);
+		CHECK_THROWS_WITH_AS((std::ignore = load_member<long double>(R"({"v": 1.5})")), "Expected JSON string, found a number.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<long double>(R"({"v": "1.5x"})")), "JSON string '1.5x' is not a valid long double.", vide::Exception);
 	}
 

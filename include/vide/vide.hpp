@@ -427,8 +427,9 @@ public:
 	/// archive: a forged size cannot allocate more. Elements past it are added one by one, each loaded first
 	template <typename T>
 	[[nodiscard]] std::size_t safe_to_reserve(size_type numElements) {
-		const auto requestedBytes = numElements * sizeof(T);
-		const auto numSafeElements = requestedBytes <= reserveMemoryBudget ? numElements : reserveMemoryBudget / sizeof(T);
+		// Divided, not multiplied: numElements * sizeof(T) of a forged size can wrap around to a small number
+		const std::size_t budgetElements = reserveMemoryBudget / sizeof(T);
+		const std::size_t numSafeElements = numElements <= budgetElements ? static_cast<std::size_t>(numElements) : budgetElements;
 		reserveMemoryBudget -= numSafeElements * sizeof(T);
 		return numSafeElements;
 	}
@@ -437,9 +438,9 @@ public:
 	/// unread_bytes() of the archive reports them
 	template <typename T> requires is_binary_archive
 	inline void validate_read_size(size_type numElements) {
-		const auto requestedBytes = numElements * sizeof(T);
-		if (requestedBytes > static_cast<ArchiveType&>(*this).unread_bytes())
-			detail::throw_read_size_failed(requestedBytes);
+		// Divided, not multiplied, like safe_to_reserve()
+		if (numElements > static_cast<ArchiveType&>(*this).unread_bytes() / sizeof(T))
+			detail::throw_read_size_failed(numElements, sizeof(T));
 	}
 
 	/// Loads the class version of T at its first occurrence in the archive; later calls return the same one

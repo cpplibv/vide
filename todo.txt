@@ -27,8 +27,9 @@ Element validation
 
 
 
-
+vide: Element validation
 vide: On exception include the "stack trace" of archive and serialization stack
+vide: archive.version, a single version number for the whole archive
 
 
 vide: polymorphic with proxy archives?

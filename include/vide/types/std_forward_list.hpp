@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <forward_list>
 #include <iterator>
-#include <ranges>
 
 
 namespace vide { // --------------------------------------------------------------------------------
@@ -30,12 +29,12 @@ struct serializer<std::forward_list<T, A>> {
 				for (auto& i : forward_list)
 					ar(i);
 			} else {
-				auto gen = std::views::iota(0u, size) | std::views::transform([&](auto) {
-					T value;
-					ar(value);
-					return value;
-				});
-				forward_list.assign(gen.begin(), gen.end());
+				forward_list.clear();
+				auto last = forward_list.before_begin();
+				for (typename Archive::size_type i = 0; i < size; ++i) {
+					last = forward_list.emplace_after(last);
+					ar(*last);
+				}
 			}
 		}
 	}

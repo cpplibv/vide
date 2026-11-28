@@ -1,10 +1,12 @@
 //
 
+#include <vide/exception.hpp>
 #include <vide/types/std_valarray.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <tuple>
 #include <valarray>
 #include <vector>
 
@@ -13,6 +15,7 @@
 #include "common/archives.hpp"
 #include "common/check_roundtrip.hpp"
 #include "common/random.hpp"
+#include "common/reserve_budget.hpp"
 #include "common/roundtrip.hpp"
 #include "common/sample_structs.hpp"
 
@@ -31,11 +34,11 @@ bool same_elements(const std::valarray<T>& a, const std::valarray<T>& b) {
 	return a.size() == b.size() && std::equal(std::begin(a), std::end(a), std::begin(b));
 }
 
-template <typename Ar, typename T>
+template <typename Ar, typename... Instrumented, typename T>
 void check_valarray_roundtrip(const std::valarray<T>& values) {
 	const CallLog calls;
 	CHECK(same_elements(roundtrip<Ar>(values), values));
-	check_once_each(calls, values);
+	check_once_each<Instrumented...>(calls, values);
 }
 
 TEST_CASE_TEMPLATE("std::valarray", Ar, VIDE_ALL_ARCHIVES) {
@@ -51,7 +54,17 @@ TEST_CASE_TEMPLATE("std::valarray", Ar, VIDE_ALL_ARCHIVES) {
 		});
 	}
 
+	SUBCASE("past the reserve budget") {
+		check_valarray_roundtrip<Ar, StructBulky>(random_valarray<StructBulky>(gen));
+	}
+
 	SUBCASE("empty") {
 		check_valarray_roundtrip<Ar>(std::valarray<int>{});
 	}
+}
+
+TEST_CASE_TEMPLATE("std::valarray with a forged size", Ar, VIDE_ALL_BINARY_ARCHIVES) {
+	// Allocating for the claimed size up front would fail with std::bad_alloc, not at the end of the input
+	const auto data = forged_size_data<Ar>(forged_size, StructInternalSerialize{1, 2});
+	CHECK_THROWS_AS((std::ignore = load<Ar, std::valarray<StructInternalSerialize>>(data)), vide::Exception);
 }

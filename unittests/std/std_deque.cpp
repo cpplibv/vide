@@ -1,15 +1,19 @@
 //
 
+#include <vide/exception.hpp>
 #include <vide/types/std_deque.hpp>
 
 #include <cstddef>
 #include <deque>
+#include <tuple>
 
 #include <doctest/doctest.h>
 
 #include "common/archives.hpp"
 #include "common/check_roundtrip.hpp"
 #include "common/random.hpp"
+#include "common/reserve_budget.hpp"
+#include "common/roundtrip.hpp"
 #include "common/sample_structs.hpp"
 
 
@@ -28,7 +32,17 @@ TEST_CASE_TEMPLATE("std::deque", Ar, VIDE_ALL_ARCHIVES) {
 		});
 	}
 
+	SUBCASE("past the reserve budget") {
+		check_roundtrip<Ar, StructBulky>(random_container<std::deque<StructBulky>>(gen, element_count));
+	}
+
 	SUBCASE("empty") {
 		check_roundtrip<Ar>(std::deque<int>{});
 	}
+}
+
+TEST_CASE_TEMPLATE("std::deque with a forged size", Ar, VIDE_ALL_BINARY_ARCHIVES) {
+	// Allocating for the claimed size up front would fail with std::bad_alloc, not at the end of the input
+	const auto data = forged_size_data<Ar>(forged_size, StructInternalSerialize{1, 2});
+	CHECK_THROWS_AS((std::ignore = load<Ar, std::deque<StructInternalSerialize>>(data)), vide::Exception);
 }

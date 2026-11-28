@@ -2,6 +2,7 @@
 
 #include <vide/serializer.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -49,6 +50,8 @@ struct serializer<std::vector<T, A>> {
 
 template <typename A>
 struct serializer<std::vector<bool, A>> {
+	static constexpr std::size_t bits_per_byte = 8;
+
 	template <typename Archive>
 	static void serialize(Archive& ar, std::vector<bool, A>& vector, std::uint32_t) {
 		if constexpr (Archive::is_output) {
@@ -60,9 +63,9 @@ struct serializer<std::vector<bool, A>> {
 			const auto size = ar.size_tag();
 
 			// Packed storage: 8 elements per byte of budget
-			const auto reservable = ar.template safe_to_reserve<bool>(size / 8);
-			if (reservable == size) {
-				vector.resize(reservable);
+			const auto reservable_bytes = ar.template safe_to_reserve<bool>(size / bits_per_byte);
+			if (reservable_bytes == size / bits_per_byte) {
+				vector.resize(size);
 				for (auto&& element : vector) {
 					bool value;
 					ar(value);
@@ -71,7 +74,7 @@ struct serializer<std::vector<bool, A>> {
 
 			} else {
 				vector.clear();
-				vector.reserve(reservable);
+				vector.reserve(reservable_bytes * bits_per_byte);
 				for (typename Archive::size_type i = 0; i < size; ++i) {
 					auto&& element = vector.emplace_back();
 					bool value;

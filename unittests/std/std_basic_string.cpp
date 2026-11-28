@@ -1,8 +1,10 @@
 //
 
+#include <vide/exception.hpp>
 #include <vide/types/std_string.hpp>
 #include <vide/types/std_tuple.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -11,7 +13,9 @@
 
 #include "common/archives.hpp"
 #include "common/check_roundtrip.hpp"
+#include "common/for_each_type.hpp"
 #include "common/random.hpp"
+#include "common/reserve_budget.hpp"
 #include "common/roundtrip.hpp"
 
 
@@ -34,6 +38,36 @@ TEST_CASE_TEMPLATE("std::basic_string of wide and unicode characters", Ar, VIDE_
 	check_roundtrip<Ar>(random_basic_string<wchar_t>(gen));
 	check_roundtrip<Ar>(random_basic_string<char16_t>(gen));
 	check_roundtrip<Ar>(random_basic_string<char32_t>(gen));
+}
+
+// Text archives load wide strings character by character then; binary ones in one block either way
+TEST_CASE_TEMPLATE("std::basic_string after the reserve budget is spent", Ar, VIDE_ALL_ARCHIVES) {
+	auto gen = test_rng();
+	check_roundtrip<Ar>(std::tuple{
+			ReserveBudgetSpender{},
+			random_basic_string<wchar_t>(gen),
+			random_basic_string<char16_t>(gen),
+			random_basic_string<char32_t>(gen)});
+}
+
+TEST_CASE_TEMPLATE("std::basic_string truncated data", Ar, VIDE_ALL_ARCHIVES) {
+	auto gen = test_rng();
+	for_each_type<char, wchar_t, char16_t, char32_t>([&]<typename C> {
+		const std::string data = save<Ar>(random_basic_string<C>(gen));
+		// Trailing whitespace of text is no content; every byte of binary data is
+		const std::size_t content_size = Ar::input::is_text_archive ? data.find_last_not_of(" \t\r\n") + 1 : data.size();
+		for (std::size_t length = 0; length < content_size; ++length) {
+			CAPTURE(length);
+			CHECK_THROWS_AS((std::ignore = load<Ar, std::basic_string<C>>(data.substr(0, length))), vide::Exception);
+		}
+	});
+}
+
+TEST_CASE_TEMPLATE("std::basic_string with a forged size", Ar, VIDE_ALL_BINARY_ARCHIVES) {
+	for_each_type<char, wchar_t, char16_t, char32_t>([&]<typename C> {
+		const auto data = forged_size_data<Ar>(forged_size, C{'A'});
+		CHECK_THROWS_AS((std::ignore = load<Ar, std::basic_string<C>>(data)), vide::Exception);
+	});
 }
 
 // XML keeps leading and trailing whitespace and escapes markup characters (upstream issue 109)

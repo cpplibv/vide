@@ -4,6 +4,8 @@
 #include <vide/macros.hpp>
 
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -30,9 +32,14 @@ template <class = void>
 	throw Exception("Failed to load container with unique key constraint. Found " + std::to_string(duplicates) + " duplicate key.");
 }
 
+/// Names the bytes requested, or both factors when their product does not fit std::size_t
 template <class = void>
-[[noreturn]] VIDE_NOINLINE void throw_read_size_failed(std::size_t requestedBytes) {
-	throw Exception("Read size validation of " + std::to_string(requestedBytes) + " bytes failed.");
+[[noreturn]] VIDE_NOINLINE void throw_read_size_failed(std::uintmax_t numElements, std::size_t elementSize) {
+	const bool bytesFit = numElements <= std::numeric_limits<std::size_t>::max() / elementSize;
+	const std::string requested = bytesFit ?
+			std::to_string(numElements * elementSize) + " bytes" :
+			std::to_string(numElements) + " elements of " + std::to_string(elementSize) + " bytes";
+	throw Exception("Read size validation of " + requested + " failed.");
 }
 
 } // namespace vide::detail ------------------------------------------------------------------------

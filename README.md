@@ -688,6 +688,9 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Fix: Objects loaded through a `std::shared_ptr` to a polymorphic base connect their `enable_shared_from_this`
 - Improve: A loaded `std::shared_ptr` object shares one allocation with its control block
 - Fix: Saving a container with more elements than `VIDE_SIZE_TYPE` holds throws instead of storing a truncated size
+- Fix: Loading a `std::vector<bool>` reserved only an eighth of the memory it needs up front
+- Fix: With a 64 bit `VIDE_SIZE_TYPE`, or in 32 bit builds, a forged container size could get past the allocation bounds
+- Fix: `std::forward_list` did not compile with a 64 bit `VIDE_SIZE_TYPE`
 - Fix: Possible hash collision between registered class versions
 - Fix: `long long` and `unsigned long long` JSON deserialization on Linux
 - Fix: The XML input archive crashed on input with fewer elements than the loaded types expect; it throws instead

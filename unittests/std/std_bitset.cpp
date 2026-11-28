@@ -1,15 +1,19 @@
 //
 
+#include <vide/exception.hpp>
 #include <vide/types/std_bitset.hpp>
 
 #include <bitset>
 #include <cstddef>
+#include <string>
+#include <tuple>
 
 #include <doctest/doctest.h>
 
 #include "common/archives.hpp"
 #include "common/check_roundtrip.hpp"
 #include "common/random.hpp"
+#include "common/roundtrip.hpp"
 
 
 template <std::size_t N>
@@ -32,4 +36,10 @@ TEST_CASE_TEMPLATE("std::bitset", Ar, VIDE_ALL_ARCHIVES) {
 		check_roundtrip<Ar>(std::bitset<32>{}.set());
 		check_roundtrip<Ar>(std::bitset<65>{}.set());
 	}
+}
+
+TEST_CASE("std::bitset text data that is not a bit string") {
+	// "type": 2 selects the string representation
+	CHECK_THROWS_WITH_AS((std::ignore = load<JSONArchives, std::bitset<65>>(R"({"value0": {"type": 2, "data": "01x"}})")),
+			"Invalid bitset data string", vide::Exception);
 }

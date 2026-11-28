@@ -27,7 +27,6 @@
 
 #include <vide/archives/binary.hpp>
 #include <vide/archives/portable_binary.hpp>
-#include <vide/details/util.hpp>
 
 #include <bit>
 #include <cstddef>
@@ -171,16 +170,4 @@ TEST_CASE("portable binary loads data of the foreign byte order into native orde
 			CHECK_EQ(bits(loaded), bits(value));
 		}
 	});
-}
-
-namespace mynamespace {
-struct MyCustomClass {};
-} // namespace mynamespace
-
-TEST_CASE("demangledName") {
-#ifdef _MSC_VER
-	CHECK_EQ(vide::util::demangledName<mynamespace::MyCustomClass>(), "struct mynamespace::MyCustomClass");
-#else
-	CHECK_EQ(vide::util::demangledName<mynamespace::MyCustomClass>(), "mynamespace::MyCustomClass");
-#endif
 }

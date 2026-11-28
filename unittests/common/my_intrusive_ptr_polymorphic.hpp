@@ -59,9 +59,9 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 			auto binding = bindingMap.find(std::type_index(objectType));
 			if (binding == bindingMap.end()) {
 				if constexpr (std::is_abstract_v<T>)
-					UNREGISTERED_POLYMORPHIC_EXCEPTION("save [polymorphic abstract]", vide::util::demangle(objectType.name()), vide::util::demangle(typeid(ar).name()))
+					UNREGISTERED_POLYMORPHIC_EXCEPTION("save [polymorphic abstract]", vide::util::demangle(objectType.name()), std::string(vide::util::type_name<Archive>))
 				else
-					UNREGISTERED_POLYMORPHIC_EXCEPTION("save [polymorphic not abstract]", vide::util::demangle(objectType.name()), vide::util::demangle(typeid(ar).name()))
+					UNREGISTERED_POLYMORPHIC_EXCEPTION("save [polymorphic not abstract]", vide::util::demangle(objectType.name()), std::string(vide::util::type_name<Archive>))
 			}
 
 			const auto objectAddress = binding->second.downcast(var.get(), savingType);
@@ -103,12 +103,12 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 						// as the pointer itself is serialized, but since this is a polymorphic pointer, if we tried to serialize
 						// the pointer we'd end up back here recursively.  So we have to catch the error here as well, if
 						// this was a polymorphic type serialized by its proper pointer type
-						throw vide::Exception("Cannot load a polymorphic type '" + vide::util::demangle(loadingType.name()) + "' that is not default constructable");
+						throw vide::Exception("Cannot load a polymorphic type '" + std::string(vide::util::type_name<T>) + "' that is not default constructable");
 					} else {
 						my::intrusive_ptr<NonConstT> ptr(::vide::access::construct<NonConstT>());
 						NonConstT* objectAddress = ptr.get();
 						var = ptr;
-						stored.assign(Storage{objectAddress, std::move(ptr)}, loadingType, &my::type_tag_my_intrusive_ptr,
+						stored.assign(Storage{objectAddress, std::move(ptr)}, vide::util::object_type<T>, &my::type_tag_my_intrusive_ptr,
 								+[](void* varPtr, const std::type_info& futureLoadingType) -> void* {
 									return vide::detail::PolymorphicCasters::upcast<NonConstT>(static_cast<NonConstT*>(varPtr), futureLoadingType);
 								});
@@ -123,7 +123,7 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 						serializers = vide::polymorphic_detail::getPolymorphicInputSerializer(ar, polymorphic_name);
 					}
 
-					serializers.generic_ptr(&to_underlying_ar(ar), loadingType, [&](void* objectAddress, void* varPtr, const std::type_index& objectType) {
+					serializers.generic_ptr(&to_underlying_ar(ar), loadingType, [&](void* objectAddress, void* varPtr, const vide::util::ObjectType& objectType) {
 						// Info and upcast must be set before the actual serialization
 						// registerFn takes ownership of the loaded pointer
 						// We create the shared_ptr by pointing it to varPtr, but with aliasing constructor we store
@@ -141,7 +141,7 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 						"Type mismatch. Polymorphic pointer type '" + std::string(my::type_tag_my_intrusive_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as a different '" +
 						std::string(stored.pointerType->name) + "' pointer type.");
 
-			if (stored.objectType == loadingType) {
+			if (stored.objectType == vide::util::object_type<T>) {
 				Storage tmp;
 				stored.copyTo(&tmp);
 				var = tmp.owner;
@@ -149,7 +149,7 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 				if (stored.upcast == nullptr)
 					throw vide::Exception(
 							"Type mismatch. Polymorphic '" + std::string(my::type_tag_my_intrusive_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as non-polymorphic type '" +
-							vide::util::demangle(stored.objectType.name()) + "', but now it is requested as polymorphic type '" + vide::util::demangledName<T>() + "'.");
+							std::string(stored.objectType.name) + "', but now it is requested as polymorphic type '" + std::string(vide::util::type_name<T>) + "'.");
 
 				Storage tmp;
 				stored.copyTo(&tmp);

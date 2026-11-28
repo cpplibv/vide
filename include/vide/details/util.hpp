@@ -27,16 +27,23 @@
   (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
   SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
-#ifndef VIDE_DETAILS_UTIL_HPP_
-#define VIDE_DETAILS_UTIL_HPP_
+#pragma once
 
 #include <cstddef>
+#include <cstdlib>
 #include <functional>
-#include <typeinfo>
+#include <memory>
+#include <meta>
 #include <string>
+#include <string_view>
+#include <typeinfo>
 
-namespace vide {
-namespace util {
+#ifndef _MSC_VER
+	#include <cxxabi.h>
+#endif
+
+
+namespace vide::util { // -------------------------------------------------------------------------
 
 /// Mixes the hash of value into seed. Order matters: plain ^ maps (a, b) and (b, a), or any
 /// (a, a), to the same hash
@@ -47,55 +54,36 @@ template <class T>
 	return seed ^ (std::hash<T>{}(value) + golden_ratio_bits + (seed << 6) + (seed >> 2));
 }
 
-} // namespace util
-} // namespace vide
+/// Readable name of T for messages, without default template arguments: "std::vector<int>"
+template <class T>
+inline constexpr std::string_view type_name = std::define_static_string(std::meta::display_string_of(^^T));
 
-
+/// Name behind a type_info, for types only known at runtime (the dynamic type of an object). Spelled
+/// the platform's way, "std::vector<int, std::allocator<int> >" (Itanium ABI) or
+/// "class std::vector<int,class std::allocator<int> >" (MSVC); type_name<T> reads better when T is known
+[[nodiscard]] inline std::string demangle(const char* mangledName) {
 #ifdef _MSC_VER
-namespace vide
-{
-  namespace util
-  {
-	//! Demangles the type encoded in a string
-	/*! @internal */
-	inline std::string demangle( std::string const & name )
-	{ return name; }
-
-	//! Gets the demangled name of a type
-	/*! @internal */
-	template <class T> inline
-	std::string demangledName()
-	{ return typeid( T ).name(); }
-  } // namespace util
-} // namespace vide
-#else // clang or gcc
-
-#include <cxxabi.h>
-#include <cstdlib>
-
-
-namespace vide {
-namespace util {
-//! Demangles the type encoded in a string
-/*! @internal */
-inline std::string demangle(std::string mangledName) {
+	// type_info::name() of the MSVC ABI is readable already; clang-cl included
+	return std::string(mangledName);
+#else
 	int status = 0;
-	char* demangledName = nullptr;
-	std::size_t len;
-
-	demangledName = abi::__cxa_demangle(mangledName.c_str(), 0, &len, &status);
-
-	std::string retName(demangledName);
-	free(demangledName);
-
-	return retName;
+	const std::unique_ptr<char, decltype(&std::free)> demangled{abi::__cxa_demangle(mangledName, nullptr, nullptr, &status), &std::free};
+	return status == 0 ? std::string(demangled.get()) : std::string(mangledName);
+#endif
 }
 
-//! Gets the demangled name of a type
-/*! @internal */
-template <class T> inline
-std::string demangledName() { return demangle(typeid(T).name()); }
-}
-} // namespace vide
-#endif // clang or gcc branch of _MSC_VER
-#endif // VIDE_DETAILS_UTIL_HPP_
+/// A type known at compile time, carried at runtime: info to compare, name for messages.
+/// Compares by type_info, a shared library may hold its own copy of object_type<T>
+struct ObjectType {
+	const std::type_info* info;
+	std::string_view name;
+
+	[[nodiscard]] bool operator==(const ObjectType& other) const noexcept {
+		return *info == *other.info;
+	}
+};
+
+template <class T>
+inline constexpr ObjectType object_type{&typeid(T), type_name<T>};
+
+} // namespace vide::util ------------------------------------------------------------------------

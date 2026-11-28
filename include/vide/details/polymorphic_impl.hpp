@@ -523,13 +523,13 @@ struct InputBindingCreator {
 					return PolymorphicCasters::upcast<T>(static_cast<T*>(objectAddress), loadingType);
 				};
 		serializers.generic_ptr =
-				+[](void* arPtr, const std::type_info& loadingType, function_ref<void(void*, void*, const std::type_index&)> registerFn) {
+				+[](void* arPtr, const std::type_info& loadingType, function_ref<void(void*, void*, const util::ObjectType&)> registerFn) {
 					Archive& ar = *static_cast<Archive*>(arPtr);
 					using NonConstT = std::remove_const_t<T>;
 					// Place the heap allocated object into a unique_ptr for the duration of the deserialization
 					auto objectGuard = std::unique_ptr<NonConstT>(access::construct<NonConstT>());
 					auto* objectAddress = objectGuard.get();
-					registerFn(objectAddress, PolymorphicCasters::upcast<T>(objectAddress, loadingType), typeid(T));
+					registerFn(objectAddress, PolymorphicCasters::upcast<T>(objectAddress, loadingType), util::object_type<T>);
 					objectGuard.release(); // Once registerFn completes the pointer has a new owner, release it here
 
 					ar.nvp("data", *objectAddress);

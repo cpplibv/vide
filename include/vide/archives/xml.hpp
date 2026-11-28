@@ -337,8 +337,8 @@ public:
 		if (!itsOutputType)
 			return;
 
-		// generate a name for this new node
-		const auto nameString = util::demangledName<T>();
+		// The demangler's spelling on purpose: it is stored in the data, type_name<T> would change it
+		const auto nameString = util::demangle(typeid(T).name());
 
 		// allocate strings for all of the data in the XML object
 		auto namePtr = itsXML.allocate_string(nameString.data(), nameString.length() + 1);

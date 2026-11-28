@@ -231,7 +231,7 @@ T random_versioned(std::mt19937& gen) {
 /// Two T values through one archive. The version is stored once per type, so the second value must still receive it
 template <typename Ar, typename T>
 void check_versioned_roundtrip(std::mt19937& gen) {
-	INFO("type: ", vide::util::demangledName<T>());
+	INFO("type: ", vide::util::type_name<T>);
 	const T first = random_versioned<T>(gen);
 	const T second = random_versioned<T>(gen);
 

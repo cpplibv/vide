@@ -161,8 +161,8 @@ namespace vide::polymorphic_detail { // ----------------------------------------
 /// Throws for a type not registered with VIDE_REGISTER_TYPE for the archive
 // Template and VIDE_NOINLINE solely for compile time
 template <class = void>
-[[noreturn]] VIDE_NOINLINE void throwUnregisteredPolymorphicType(const char* loadSave, const std::string& typeName, const std::type_info& archiveType) {
-	throw vide::Exception(std::string("Trying to ") + loadSave + " an unregistered polymorphic type: " + typeName + " with " + util::demangle(archiveType.name()) + ".\n"
+[[noreturn]] VIDE_NOINLINE void throwUnregisteredPolymorphicType(const char* loadSave, const std::string& typeName, std::string_view archiveName) {
+	throw vide::Exception(std::string("Trying to ") + loadSave + " an unregistered polymorphic type: " + typeName + " with " + std::string(archiveName) + ".\n"
 			"Make sure your type is registered with VIDE_REGISTER_TYPE and that the archive "
 			"you are using was included (and registered with VIDE_REGISTER_ARCHIVE) prior to calling VIDE_REGISTER_TYPE.\n"
 			"If your type is already registered and you still see this error, you may need to use VIDE_REGISTER_DYNAMIC_INIT.");
@@ -171,30 +171,30 @@ template <class = void>
 /// Input binding registered under polymorphic_name for archive
 // Template and VIDE_NOINLINE solely for compile time
 template <class = void>
-VIDE_NOINLINE InputSerializers getPolymorphicInputSerializer(std::type_index archive, const std::type_info& archiveType, const std::string& polymorphic_name) {
+VIDE_NOINLINE InputSerializers getPolymorphicInputSerializer(std::type_index archive, std::string_view archiveName, const std::string& polymorphic_name) {
 	const auto& bindingMap = detail::InputBindingMap::instance().map(archive);
 	auto it = bindingMap.find(polymorphic_name);
 	if (it == bindingMap.end())
-		throwUnregisteredPolymorphicType("load", polymorphic_name, archiveType);
+		throwUnregisteredPolymorphicType("load", polymorphic_name, archiveName);
 	return it->second;
 }
 
 /// Input binding registered under polymorphic_name for the archive of ar
 template <class Archive>
-inline InputSerializers getPolymorphicInputSerializer(Archive& ar, const std::string& polymorphic_name) {
+inline InputSerializers getPolymorphicInputSerializer(Archive&, const std::string& polymorphic_name) {
 	using Underlying = underlying_archive_t<Archive>;
-	return getPolymorphicInputSerializer(typeid(Underlying), typeid(to_underlying_ar(ar)), polymorphic_name);
+	return getPolymorphicInputSerializer(typeid(Underlying), util::type_name<Underlying>, polymorphic_name);
 }
 
 /// Output binding registered for objectType with archive
 // Template and VIDE_NOINLINE solely for compile time
 template <class = void>
 VIDE_NOINLINE const detail::OutputBindingMap::Serializers& getPolymorphicOutputSerializers(
-		std::type_index archive, const std::type_info& archiveType, const std::type_info& objectType, bool isAbstract) {
+		std::type_index archive, std::string_view archiveName, const std::type_info& objectType, bool isAbstract) {
 	const auto& bindingMap = detail::OutputBindingMap::instance().map(archive);
 	auto binding = bindingMap.find(std::type_index(objectType));
 	if (binding == bindingMap.end())
-		throwUnregisteredPolymorphicType(isAbstract ? "save [polymorphic abstract]" : "save [polymorphic not abstract]", util::demangle(objectType.name()), archiveType);
+		throwUnregisteredPolymorphicType(isAbstract ? "save [polymorphic abstract]" : "save [polymorphic not abstract]", util::demangle(objectType.name()), archiveName);
 	return binding->second;
 }
 
@@ -202,7 +202,7 @@ VIDE_NOINLINE const detail::OutputBindingMap::Serializers& getPolymorphicOutputS
 /// (static type) subobject. T independent on purpose: one instance per archive
 template <class Archive>
 void saveDerivedSharedPtr(Archive& ar, std::shared_ptr<const void> var, const std::type_info& objectType, const std::type_info& savingType, bool isAbstract) {
-	const auto& serializers = getPolymorphicOutputSerializers(typeid(underlying_archive_t<Archive>), typeid(ar), objectType, isAbstract);
+	const auto& serializers = getPolymorphicOutputSerializers(typeid(underlying_archive_t<Archive>), util::type_name<Archive>, objectType, isAbstract);
 	const auto objectAddress = serializers.downcast(var.get(), savingType);
 	const auto [stored, ref, new_] = ar.registerSmartPointer(objectAddress);
 
@@ -229,7 +229,7 @@ InputSerializers loadPolymorphicSerializers(Archive& ar, polymorphic_id_t polymo
 /// shared_ptr loaded earlier under ref, pointing to its loadingType subobject
 // Template and VIDE_NOINLINE solely for compile time
 template <class = void>
-VIDE_NOINLINE std::shared_ptr<void> getLoadedSharedPtr(detail::StoredInputPointer& stored, std::uint32_t ref, const std::type_info& loadingType) {
+VIDE_NOINLINE std::shared_ptr<void> getLoadedSharedPtr(detail::StoredInputPointer& stored, std::uint32_t ref, const util::ObjectType& loadingType) {
 	if (stored.pointerType != &type_tag_std_shared_ptr)
 		throw Exception(
 				"Type mismatch. Polymorphic pointer type '" + std::string(type_tag_std_shared_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as a different '" +
@@ -244,10 +244,10 @@ VIDE_NOINLINE std::shared_ptr<void> getLoadedSharedPtr(detail::StoredInputPointe
 	if (stored.upcast == nullptr)
 		throw Exception(
 				"Type mismatch. Polymorphic '" + std::string(type_tag_std_shared_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as non-polymorphic type '" +
-				util::demangle(stored.objectType.name()) + "', but now it is requested as polymorphic type '" + util::demangle(loadingType.name()) + "'.");
+				std::string(stored.objectType.name) + "', but now it is requested as polymorphic type '" + std::string(loadingType.name) + "'.");
 
 	stored.copyTo(&tmp);
-	return std::shared_ptr<void>(tmp, stored.upcast(tmp.get(), loadingType)); // Aliasing constructor
+	return std::shared_ptr<void>(tmp, stored.upcast(tmp.get(), *loadingType.info)); // Aliasing constructor
 }
 
 } // namespace vide::polymorphic_detail ===========================================================
@@ -298,7 +298,7 @@ struct serializer<std::shared_ptr<T>> {
 
 			const auto [stored, new_] = ar.registerSmartPointer(ref);
 			if (!new_) {
-				var = std::static_pointer_cast<T>(polymorphic_detail::getLoadedSharedPtr(stored, ref, typeid(T)));
+				var = std::static_pointer_cast<T>(polymorphic_detail::getLoadedSharedPtr(stored, ref, util::object_type<T>));
 				return;
 			}
 
@@ -314,11 +314,11 @@ struct serializer<std::shared_ptr<T>> {
 					// as the pointer itself is serialized, but since this is a polymorphic pointer, if we tried to serialize
 					// the pointer we'd end up back here recursively.  So we have to catch the error here as well, if
 					// this was a polymorphic type serialized by its proper pointer type
-					throw vide::Exception("Cannot load a polymorphic type '" + vide::util::demangle(typeid(T).name()) + "' that is not default constructable");
+					throw vide::Exception("Cannot load a polymorphic type '" + std::string(util::type_name<T>) + "' that is not default constructable");
 				} else {
 					std::shared_ptr<NonConstT> ptr(::vide::access::construct<NonConstT>());
 					NonConstT* objectAddress = ptr.get();
-					stored.assign(std::shared_ptr<void>(ptr), typeid(T), &type_tag_std_shared_ptr,
+					stored.assign(std::shared_ptr<void>(ptr), util::object_type<T>, &type_tag_std_shared_ptr,
 							+[](void* varPtr, const std::type_info& futureLoadingType) -> void* {
 								return detail::PolymorphicCasters::upcast<NonConstT>(static_cast<NonConstT*>(varPtr), futureLoadingType);
 							});
@@ -329,7 +329,7 @@ struct serializer<std::shared_ptr<T>> {
 			}
 
 			const auto serializers = polymorphic_detail::loadPolymorphicSerializers(ar, polymorphic_id);
-			serializers.generic_ptr(&to_underlying_ar(ar), typeid(T), [&](void* objectAddress, void* varPtr, const std::type_index& objectType) {
+			serializers.generic_ptr(&to_underlying_ar(ar), typeid(T), [&](void* objectAddress, void* varPtr, const util::ObjectType& objectType) {
 				// Info and upcast must be set before the actual serialization
 				// registerFn takes ownership of the loaded pointer
 				// We create the shared_ptr by pointing it to varPtr, but with aliasing constructor we store
@@ -370,7 +370,7 @@ struct serializer<std::unique_ptr<T, D>> {
 			}
 
 			const auto& serializers = polymorphic_detail::getPolymorphicOutputSerializers(
-					typeid(underlying_archive_t<Archive>), typeid(ar), objectType, std::is_abstract_v<T>);
+					typeid(underlying_archive_t<Archive>), util::type_name<Archive>, objectType, std::is_abstract_v<T>);
 			serializers.generic_ptr(&to_underlying_ar(ar), serializers.downcast(var.get(), typeid(T)));
 		} else {
 			bool valid;
@@ -393,7 +393,7 @@ struct serializer<std::unique_ptr<T, D>> {
 					// as the pointer itself is serialized, but since this is a polymorphic pointer, if we tried to serialize
 					// the pointer we'd end up back here recursively.  So we have to catch the error here as well, if
 					// this was a polymorphic type serialized by its proper pointer type
-					throw vide::Exception("Cannot load a polymorphic type '" + vide::util::demangle(typeid(T).name()) + "' that is not default constructable");
+					throw vide::Exception("Cannot load a polymorphic type '" + std::string(util::type_name<T>) + "' that is not default constructable");
 				} else {
 					using NonConstT = std::remove_const_t<T>;
 					std::unique_ptr<NonConstT, D> ptr(::vide::access::construct<NonConstT>());
@@ -402,7 +402,7 @@ struct serializer<std::unique_ptr<T, D>> {
 				}
 			} else {
 				const auto serializers = polymorphic_detail::loadPolymorphicSerializers(ar, polymorphic_id);
-				const auto registerFn = [&var](void* objectAddress, void* varPtr, const std::type_index& objectType) {
+				const auto registerFn = [&var](void* objectAddress, void* varPtr, const util::ObjectType& objectType) {
 					// registerFn takes ownership of the loaded pointer
 					(void) objectAddress;
 					(void) objectType;

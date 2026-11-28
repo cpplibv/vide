@@ -2,6 +2,7 @@
 
 #include <vide/details/diagnostic.hpp>
 #include <vide/details/polymorphic_helper.hpp>
+#include <vide/details/util.hpp>
 #include <vide/macros.hpp>
 #include <vide/smart_ptr_tag.hpp>
 
@@ -30,7 +31,7 @@ struct StoredInputPointer {
 	using AssignFn = void(*)(void* to, const void* from);
 
 public:
-	std::type_index objectType{typeid(void)};
+	util::ObjectType objectType = util::object_type<void>;
 	const SmartPtrTag* pointerType = nullptr;
 	polymorphic_detail::InputSerializers::UpcastFn upcast = nullptr;
 
@@ -47,7 +48,7 @@ public:
 	StoredInputPointer& operator=(StoredInputPointer&& rhs) = delete;
 
 	template <typename PointerArg>
-	void assign(PointerArg&& pointer_, std::type_index objectType_, const SmartPtrTag* pointerType_, polymorphic_detail::InputSerializers::UpcastFn upcast_ = nullptr) {
+	void assign(PointerArg&& pointer_, util::ObjectType objectType_, const SmartPtrTag* pointerType_, polymorphic_detail::InputSerializers::UpcastFn upcast_ = nullptr) {
 		using Pointer = std::remove_reference_t<PointerArg>;
 		// A branch of its own: the placement new would follow up with a warning
 		if constexpr (sizeof(Pointer) > SmartPtrMaxSize) {

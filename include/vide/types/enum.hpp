@@ -173,7 +173,7 @@ struct enum_domain {
 			}
 
 			if (fail)
-				throw Exception("Invalid '" + util::demangledName<T>() + "' enum value '" + std::to_string(std::to_underlying(var)) + "'. The value is outside the enum domain.");
+				throw Exception("Invalid '" + std::string(util::type_name<T>) + "' enum value '" + std::to_string(std::to_underlying(var)) + "'. The value is outside the enum domain.");
 		}
 	}
 };

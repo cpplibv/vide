@@ -165,7 +165,7 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 				using NonConstT = std::remove_const_t<T>;
 				my::intrusive_ptr<NonConstT> ptr(::vide::access::construct<NonConstT>());
 				NonConstT* objectAddress = ptr.get();
-				stored.assign(ptr, typeid(T), &my::type_tag_my_intrusive_ptr);
+				stored.assign(ptr, vide::util::object_type<T>, &my::type_tag_my_intrusive_ptr);
 				var = std::move(ptr);
 				ar.nvp("data", *objectAddress);
 				return;
@@ -176,10 +176,10 @@ struct vide::serializer<my::intrusive_ptr<T>> {
 						"Type mismatch. Non-polymorphic pointer type '" + std::string(my::type_tag_my_intrusive_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as a different '" +
 						std::string(stored.pointerType->name) + "' pointer type.");
 
-			if (stored.objectType != typeid(T)) // This check also handles any polymorphic mismatch
+			if (stored.objectType != vide::util::object_type<T>) // This check also handles any polymorphic mismatch
 				throw vide::Exception(
 						"Type mismatch. Non-polymorphic '" + std::string(my::type_tag_my_intrusive_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as type '" +
-						vide::util::demangle(stored.objectType.name()) + "' is now requested as type '" + vide::util::demangledName<T>() + "'.");
+						std::string(stored.objectType.name) + "' is now requested as type '" + std::string(vide::util::type_name<T>) + "'.");
 
 			stored.copyTo(&var);
 		}

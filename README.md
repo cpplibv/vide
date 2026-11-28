@@ -556,6 +556,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Rename `vide::base_class` and `vide::virtual_base_class` to `vide::BaseClass` and `vide::VirtualBaseClass`; `ar.base_class<B>(this)` and `ar.virtual_base_class<B>(this)` are unchanged
 - Breaking: `vide::BinaryData` is templated on the element size instead of the pointer type and holds an element count instead of a byte count
 - Breaking: `[[=vide::reflect]]` on the class replaces `using serialize_enable_reflection = void` for reflection based serialization, and derived classes no longer inherit it
+- Breaking: Custom smart pointer serializers pass `vide::util::object_type<T>` to `StoredInputPointer::assign` instead of `typeid(T)`; `vide::util::type_name<T>` replaces `vide::util::demangledName<T>()`
 - Breaking fix: Reflection based serialization includes public base classes, which changes the data of reflected classes with bases; a non-public base is a compile error
 - Breaking fix: Portable binary keeps the element order of C arrays saved in the non-native byte order; v3 stored them reversed, so such data loads reversed
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
@@ -568,6 +569,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Improve: Serializing an enum known only from an opaque declaration (`enum class E;`) is a compile error instead of skipping its domain validation
 - Improve: Compile errors name the types involved for clashing member serializers, clashing or (strict mode) missing enum domains, raw pointers and smart pointers over `VIDE_SMART_PTR_MAX_SIZE`
 - Add: `VIDE_DIAGNOSTIC_COLORS=1` colors the type names in compile errors
+- Improve: Exception messages name types without their default template arguments: `std::vector<int>` instead of `std::vector<int, std::allocator<int> >`
 - Fix: `ar.ranged()` is available on output archives
 - Fix: Saving a container with more elements than `VIDE_SIZE_TYPE` holds throws instead of storing a truncated size
 - Fix: Possible hash collision between registered class versions

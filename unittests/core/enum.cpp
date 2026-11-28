@@ -569,6 +569,11 @@ TEST_CASE("enum domains") {
 	// test_incorrect_multispec_* declare two domains; verify() on them must not compile
 }
 
+TEST_CASE("an enum outside its domain is named in the exception") {
+	CHECK_THROWS_WITH_AS(vide::enum_domain::verify(test_free_function_verify_odd_only{2}),
+			"Invalid '{anonymous}::test_free_function_verify_odd_only' enum value '2'. The value is outside the enum domain.", vide::Exception);
+}
+
 TEST_CASE_TEMPLATE("enum serialization", Ar, VIDE_ALL_ARCHIVES) {
 	enum class Bounded : std::uint32_t {
 		a,

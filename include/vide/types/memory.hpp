@@ -51,7 +51,7 @@ struct serializer<std::shared_ptr<T>> {
 				//		auto ptr = std::shared_ptr<NonConstT>(realPtr, reinterpret_cast<NonConstT>(realPtr.get().data));
 				std::shared_ptr<NonConstT> ptr(::vide::access::construct<NonConstT>());
 				NonConstT* objectAddress = ptr.get();
-				stored.assign(ptr, typeid(T), &type_tag_std_shared_ptr);
+				stored.assign(ptr, util::object_type<T>, &type_tag_std_shared_ptr);
 				var = std::move(ptr);
 				ar.nvp("data", *objectAddress);
 				return;
@@ -62,10 +62,10 @@ struct serializer<std::shared_ptr<T>> {
 						"Type mismatch. Non-polymorphic pointer type '" + std::string(type_tag_std_shared_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as a different '" +
 						std::string(stored.pointerType->name) + "' pointer type.");
 
-			if (stored.objectType != typeid(T)) // This check also handles any polymorphic mismatch
+			if (stored.objectType != util::object_type<T>) // This check also handles any polymorphic mismatch
 				throw Exception(
 						"Type mismatch. Non-polymorphic '" + std::string(type_tag_std_shared_ptr.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as type '" +
-						util::demangle(stored.objectType.name()) + "' is now requested as type '" + util::demangledName<T>() + "'.");
+						std::string(stored.objectType.name) + "' is now requested as type '" + std::string(util::type_name<T>) + "'.");
 
 			stored.copyTo(&var);
 		}

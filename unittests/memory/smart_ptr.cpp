@@ -2,10 +2,12 @@
 
 #include <vide/types/memory.hpp>
 #include <vide/types/std_tuple.hpp>
+#include <vide/types/std_vector.hpp>
 
 #include <memory>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include <doctest/doctest.h>
 
@@ -110,4 +112,12 @@ TEST_CASE_TEMPLATE("a shared pointee loaded as another type throws", Ar, VIDE_AL
 	const std::string data = save<Ar>(std::tuple{value, value});
 	using Mismatched = std::tuple<std::shared_ptr<int>, std::shared_ptr<double>>;
 	CHECK_THROWS_AS((std::ignore = load<Ar, Mismatched>(data)), vide::Exception);
+}
+
+TEST_CASE_TEMPLATE("a shared pointee type mismatch names both types", Ar, VIDE_ALL_ARCHIVES) {
+	const auto value = std::make_shared<std::vector<int>>();
+	const std::string data = save<Ar>(std::tuple{value, value});
+	using Mismatched = std::tuple<std::shared_ptr<std::vector<int>>, std::shared_ptr<std::vector<long>>>;
+	CHECK_THROWS_WITH_AS((std::ignore = load<Ar, Mismatched>(data)),
+			doctest::Contains("previously loaded as type 'std::vector<int>' is now requested as type 'std::vector<long int>'"), vide::Exception);
 }

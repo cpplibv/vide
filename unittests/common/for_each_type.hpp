@@ -14,7 +14,7 @@
 template <typename... Ts>
 void for_each_type(auto&& fn) {
 	([&] {
-		INFO("type: ", vide::util::demangledName<Ts>());
+		INFO("type: ", vide::util::type_name<Ts>);
 		fn.template operator()<Ts>();
 	}(), ...);
 }

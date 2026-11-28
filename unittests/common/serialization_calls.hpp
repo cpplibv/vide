@@ -80,7 +80,7 @@ public:
 	/// Checks that S's own save and load each ran count times
 	template <typename S>
 	void check(std::size_t count) const {
-		INFO("calls of ", vide::util::demangledName<S>());
+		INFO("calls of ", vide::util::type_name<S>);
 		CHECK_EQ(of<S>(), SerializationCalls{count, count});
 	}
 

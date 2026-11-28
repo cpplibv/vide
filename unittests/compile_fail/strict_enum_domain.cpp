@@ -1,6 +1,7 @@
 //
-// Expected: found no domain for the enum \[Color\], VIDE_STRICT_ENUM_DOMAIN requires one
-// Expected: Specify exactly one domain
+// Expected: no enumerators in the enum \[Handle\], its enumerators domain is empty
+// Expected: VIDE_STRICT_ENUM_DOMAIN gives every enum without a domain its enumerators
+// Expected: Specify one domain
 
 #define VIDE_STRICT_ENUM_DOMAIN 1
 
@@ -8,11 +9,8 @@
 #include <vide/types/enum.hpp>
 
 
-enum class Color {
-	red,
-	green,
-};
+enum class Handle : int {};
 
-void save_it(vide::BinaryOutputArchive& ar, const Color& value) {
+void save_it(vide::BinaryOutputArchive& ar, const Handle& value) {
 	ar(value);
 }

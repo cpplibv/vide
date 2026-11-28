@@ -33,7 +33,7 @@ static_assert(std::numeric_limits<float>::is_iec559 && std::numeric_limits<doubl
 namespace vide::detail { // -----------------------------------------------------------------------
 
 /// True when native values differ from their portable binary form
-inline constexpr bool portable_binary_swaps_bytes = std::endian::native == std::endian::little;
+constexpr inline bool portable_binary_swaps_bytes = std::endian::native == std::endian::little;
 
 /// Reverses the bytes of each of the count elements of ElementSize bytes starting at data
 template <std::size_t ElementSize>

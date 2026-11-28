@@ -20,7 +20,7 @@ namespace vide { // ------------------------------------------------------------
 /// Opts a class into reflection based serialization: struct [[=vide::reflect]] Settings { ... };
 /// Annotations are not inherited, so a derived class opts in on its own
 struct reflect_t {};
-inline constexpr reflect_t reflect;
+constexpr inline reflect_t reflect;
 
 namespace detail {
 

@@ -142,26 +142,26 @@ void run_rounds(int rounds, std::mt19937& rng, auto&& register_tasks) {
 // Common Tester checks for pointers
 
 /// The loaded pointer is null
-inline constexpr auto expect_null = [](const auto&, const auto& loaded) {
+constexpr inline auto expect_null = [](const auto&, const auto& loaded) {
 	CHECK_EQ(loaded.get(), nullptr);
 };
 
 /// The loaded pointer owns a new object equal to the saved one
-inline constexpr auto expect_equal_copy = [](const auto& saved, const auto& loaded) {
+constexpr inline auto expect_equal_copy = [](const auto& saved, const auto& loaded) {
 	REQUIRE_NE(loaded.get(), nullptr);
 	CHECK_NE(loaded.get(), saved.get());
 	CHECK_EQ(*loaded, *saved);
 };
 
 /// The loaded pointee equals the saved one
-inline constexpr auto expect_equal = [](const auto& saved, const auto& loaded) {
+constexpr inline auto expect_equal = [](const auto& saved, const auto& loaded) {
 	REQUIRE_NE(loaded.get(), nullptr);
 	CHECK_EQ(*loaded, *saved);
 };
 
 /// Like expect_equal(), and both also cast to Derived with equal results: shared_as<Derived, Base>() values
 template <typename Derived>
-inline constexpr auto expect_equal_as = [](const auto& saved, const auto& loaded) {
+constexpr inline auto expect_equal_as = [](const auto& saved, const auto& loaded) {
 	REQUIRE_NE(loaded.get(), nullptr);
 	CHECK_EQ(*loaded, *saved);
 	const auto saved_derived = std::dynamic_pointer_cast<Derived>(saved);

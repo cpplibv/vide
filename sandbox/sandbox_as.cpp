@@ -27,11 +27,10 @@
 
 // =================================================================================================
 
-enum class EnumType {
+enum class [[=vide::enumerators]] EnumType {
 	v0,
 	v1,
 	v2,
-	serialize_max_value = v2,
 };
 
 struct TestType0 {

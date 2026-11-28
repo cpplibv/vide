@@ -14,461 +14,159 @@
 
 namespace { // ------------------------------------------------------------------------------------------
 
+// --- No domain: unbounded outside VIDE_STRICT_ENUM_DOMAIN ------------------------------------------------------------
+
+enum class test_nospec_empty : int32_t {};
+
+enum class test_nospec : int32_t {
+	a,
+	b,
+	c,
+};
+
+/// Annotations that are no domain are ignored, like [[=3]] on a reflected member
+enum class [[=3]] test_nospec_unrelated_annotation : int32_t {
+	a [[=4]],
+};
+
+static_assert(vide::enum_domain::is_unbounded<test_nospec_empty>);
+static_assert(vide::enum_domain::is_unbounded<test_nospec>);
+static_assert(vide::enum_domain::is_unbounded<test_nospec_unrelated_annotation>);
+static_assert(vide::enum_domain::is_binary_serializable<test_nospec>);
+
+// --- Annotations on the enum -----------------------------------------------------------------------------------------
+
+enum class [[=vide::unbounded]] test_unbounded : int32_t {
+	a,
+	b,
+};
+
+enum class [[=vide::enumerators]] test_enumerators_contiguous : int32_t {
+	b = 1,
+	a = 0,
+	c = 2,
+	alias = c,
+};
+
+enum class [[=vide::enumerators]] test_enumerators_sparse : int32_t {
+	low = -40,
+	zero = 0,
+	read = 1,
+	write = 4,
+	high = 1000,
+};
+
+enum class [[=vide::enumerators]] test_enumerators_unsigned : uint8_t {
+	a = 3,
+	b = 255,
+};
+
+enum class [[=vide::enumerators]] test_enumerators_char : char {
+	a = 'a',
+	b = 'b',
+};
+
+enum class [[=vide::end_value(3)]] test_end_value : int32_t {};
+enum class [[=vide::end_value(0)]] test_end_value_empty : uint32_t {};
+enum class [[=vide::max_value(2)]] test_max_value : uint32_t {};
+enum class [[=vide::max_value(0)]] test_max_value_zero : int32_t {};
+
+enum class [[=vide::valid_if([](auto e) { return std::to_underlying(e) % 2 != 0; })]] test_valid_if_odd : int32_t {};
+
+static_assert(vide::enum_domain::is_unbounded<test_unbounded>);
+static_assert(vide::enum_domain::is_binary_serializable<test_unbounded>);
+static_assert(!vide::enum_domain::is_unbounded<test_enumerators_contiguous>);
+static_assert(!vide::enum_domain::is_unbounded<test_end_value>);
+static_assert(!vide::enum_domain::is_unbounded<test_max_value>);
+static_assert(!vide::enum_domain::is_unbounded<test_valid_if_odd>);
+static_assert(!vide::enum_domain::is_binary_serializable<test_enumerators_contiguous>);
+
+// --- Annotations on an enumerator ------------------------------------------------------------------------------------
+
+enum class test_end_value_enumerator : int32_t {
+	a,
+	b,
+	c,
+	count [[=vide::end_value]],
+};
+
+enum class test_end_value_enumerator_only : uint32_t {
+	count [[=vide::end_value]],
+};
+
+enum class test_max_value_enumerator : uint8_t {
+	none,
+	full [[=vide::max_value]] = 100,
+};
+
+static_assert(!vide::enum_domain::is_unbounded<test_end_value_enumerator>);
+static_assert(!vide::enum_domain::is_unbounded<test_max_value_enumerator>);
+
+// --- Specializations for enums that cannot be annotated --------------------------------------------------------------
+
+enum class test_specialized_unbounded : int32_t {
+	a,
+};
+
+enum class test_specialized_end_value : int32_t {
+	a,
+	b,
+	count,
+};
+
+enum class test_specialized_valid_if : int32_t {};
+
+enum class [[=vide::unbounded]] test_specialized_and_annotated : int32_t {};
+
+} // namespace ------------------------------------------------------------------------------------------
+
+template <>
+constexpr inline auto vide::enum_domain_of<test_specialized_unbounded> = vide::unbounded;
+template <>
+constexpr inline auto vide::enum_domain_of<test_specialized_end_value> = vide::end_value(test_specialized_end_value::count);
+template <>
+constexpr inline auto vide::enum_domain_of<test_specialized_valid_if> = vide::valid_if([](test_specialized_valid_if e) {
+	return std::to_underlying(e) % 2 == 0;
+});
+template <>
+constexpr inline auto vide::enum_domain_of<test_specialized_and_annotated> = vide::unbounded;
+
+namespace { // ------------------------------------------------------------------------------------------
+
 static_assert(vide::enum_domain::is_unbounded<std::byte>);
 static_assert(vide::enum_domain::is_binary_serializable<std::byte>);
+static_assert(vide::enum_domain::is_unbounded<test_specialized_unbounded>);
+static_assert(!vide::enum_domain::is_unbounded<test_specialized_end_value>);
 
-// --- test_nospec -----------------------------------------------------------------------------------------------------
+// --- Ambiguous or misplaced: never unbounded, verify() does not compile ----------------------------------------------
 
-enum class test_nospec_unbounded_0 : int32_t {
+enum class [[=vide::unbounded]] [[=vide::enumerators]] test_ambiguous_annotations : int32_t {};
+
+enum class [[=vide::unbounded]] test_ambiguous_enum_and_enumerator : int32_t {
+	count [[=vide::end_value]],
 };
-static_assert(0 == vide::enum_domain::count_specifiers<test_nospec_unbounded_0>);
-static_assert(!vide::enum_domain::is_unbounded<test_nospec_unbounded_0>);
 
-enum class test_nospec_unbounded_1 : int32_t {
-	a,
-	b,
-	c,
+enum class test_ambiguous_enumerators : int32_t {
+	last [[=vide::max_value]],
+	count [[=vide::end_value]],
 };
-static_assert(0 == vide::enum_domain::count_specifiers<test_nospec_unbounded_1>);
-static_assert(!vide::enum_domain::is_unbounded<test_nospec_unbounded_1>);
 
-enum class test_nospec_unbounded_2 : int32_t {
-	a,
-	b,
-	c,
-	count,
+enum class [[=vide::end_value]] test_misplaced_marker : int32_t {};
+
+enum class test_misplaced_domain : int32_t {
+	a [[=vide::unbounded]],
 };
-static_assert(0 == vide::enum_domain::count_specifiers<test_nospec_unbounded_2>);
-static_assert(!vide::enum_domain::is_unbounded<test_nospec_unbounded_2>);
 
-enum class test_nospec_unbounded_3 : int32_t {
-	count,
-};
-static_assert(0 == vide::enum_domain::count_specifiers<test_nospec_unbounded_3>);
-static_assert(!vide::enum_domain::is_unbounded<test_nospec_unbounded_3>);
+static_assert(vide::detail::resolve_enum_domain<test_ambiguous_annotations>().source_count == 2);
+static_assert(vide::detail::resolve_enum_domain<test_ambiguous_enum_and_enumerator>().sources == "[[=vide::unbounded]], count [[=vide::end_value]]");
+static_assert(vide::detail::resolve_enum_domain<test_ambiguous_enumerators>().sources == "last [[=vide::max_value]], count [[=vide::end_value]]");
+static_assert(vide::detail::resolve_enum_domain<test_specialized_and_annotated>().source_count == 2);
+static_assert(vide::detail::resolve_enum_domain<test_misplaced_marker>().misplaced == "[[=vide::end_value]] on the enum");
+static_assert(vide::detail::resolve_enum_domain<test_misplaced_domain>().misplaced == "[[=vide::unbounded]] on a");
 
-// --- test_enumerator_unbounded ---------------------------------------------------------------------------------------
-
-enum class test_enumerator_unbounded_0 : int32_t {
-	serialize_unbounded,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_unbounded_0>);
-static_assert(vide::enum_domain::has_unbounded_enumerator<test_enumerator_unbounded_0>);
-static_assert(vide::enum_domain::is_unbounded<test_enumerator_unbounded_0>);
-
-enum class test_enumerator_unbounded_1 : int32_t {
-	a,
-	b,
-	c,
-	serialize_unbounded,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_unbounded_1>);
-static_assert(vide::enum_domain::has_unbounded_enumerator<test_enumerator_unbounded_1>);
-static_assert(vide::enum_domain::is_unbounded<test_enumerator_unbounded_1>);
-
-enum class test_enumerator_unbounded_2 : int32_t {
-	a,
-	b,
-	c,
-	count,
-	serialize_unbounded, // value doest not matter, but could be set to = count,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_unbounded_2>);
-static_assert(vide::enum_domain::has_unbounded_enumerator<test_enumerator_unbounded_2>);
-static_assert(vide::enum_domain::is_unbounded<test_enumerator_unbounded_2>);
-
-enum class test_enumerator_unbounded_3 : int32_t {
-	count,
-	serialize_unbounded, // value doest not matter, but could be set to = count,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_unbounded_3>);
-static_assert(vide::enum_domain::has_unbounded_enumerator<test_enumerator_unbounded_3>);
-static_assert(vide::enum_domain::is_unbounded<test_enumerator_unbounded_3>);
-
-// --- test_enumerator_end_value ---------------------------------------------------------------------------------------
-
-enum class test_enumerator_end_value_0 : int32_t {
-	serialize_end_value,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_end_value_0>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_enumerator_end_value_0>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_end_value_0>);
-
-enum class test_enumerator_end_value_1 : int32_t {
-	a,
-	b,
-	c,
-	serialize_end_value,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_end_value_1>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_enumerator_end_value_1>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_end_value_1>);
-
-enum class test_enumerator_end_value_2 : int32_t {
-	a,
-	b,
-	c,
-	count,
-	serialize_end_value = count,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_end_value_2>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_enumerator_end_value_2>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_end_value_2>);
-
-enum class test_enumerator_end_value_3 : int32_t {
-	count,
-	serialize_end_value = count,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_end_value_3>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_enumerator_end_value_3>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_end_value_3>);
-
-// --- test_enumerator_end_value_unsigned ------------------------------------------------------------------------------
-
-enum class test_enumerator_end_value_unsigned_0 : uint32_t {
-	serialize_end_value,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_end_value_unsigned_0>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_enumerator_end_value_unsigned_0>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_end_value_unsigned_0>);
-
-enum class test_enumerator_end_value_unsigned_1 : uint32_t {
-	a,
-	b,
-	c,
-	serialize_end_value,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_end_value_unsigned_1>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_enumerator_end_value_unsigned_1>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_end_value_unsigned_1>);
-
-enum class test_enumerator_end_value_unsigned_2 : uint32_t {
-	a,
-	b,
-	c,
-	count,
-	serialize_end_value = count,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_end_value_unsigned_2>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_enumerator_end_value_unsigned_2>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_end_value_unsigned_2>);
-
-enum class test_enumerator_end_value_unsigned_3 : uint32_t {
-	count,
-	serialize_end_value = count,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_end_value_3>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_enumerator_end_value_3>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_end_value_3>);
-
-// --- test_enumerator_max_value ---------------------------------------------------------------------------------------
-
-enum class test_enumerator_max_value_0 : int32_t {
-	serialize_max_value,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_max_value_0>);
-static_assert(vide::enum_domain::has_max_value_enumerator<test_enumerator_max_value_0>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_max_value_0>);
-
-enum class test_enumerator_max_value_1 : int32_t {
-	a,
-	b,
-	c,
-	serialize_max_value = c,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_max_value_1>);
-static_assert(vide::enum_domain::has_max_value_enumerator<test_enumerator_max_value_1>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_max_value_1>);
-
-enum class test_enumerator_max_value_2 : int32_t {
-	a,
-	b,
-	c,
-	count,
-	serialize_max_value = c,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_max_value_2>);
-static_assert(vide::enum_domain::has_max_value_enumerator<test_enumerator_max_value_2>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_max_value_2>);
-
-enum class test_enumerator_max_value_3 : int32_t {
-	count,
-	serialize_max_value = count,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_max_value_3>);
-static_assert(vide::enum_domain::has_max_value_enumerator<test_enumerator_max_value_3>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_max_value_3>);
-
-// --- test_enumerator_max_value_unsigned ------------------------------------------------------------------------------
-
-enum class test_enumerator_max_value_unsigned_0 : uint32_t {
-	serialize_max_value = 0, // max_value cannot specify an empty domain
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_max_value_unsigned_0>);
-static_assert(vide::enum_domain::has_max_value_enumerator<test_enumerator_max_value_unsigned_0>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_max_value_unsigned_0>);
-
-enum class test_enumerator_max_value_unsigned_1 : uint32_t {
-	a,
-	b,
-	c,
-	serialize_max_value = c,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_max_value_unsigned_1>);
-static_assert(vide::enum_domain::has_max_value_enumerator<test_enumerator_max_value_unsigned_1>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_max_value_unsigned_1>);
-
-enum class test_enumerator_max_value_unsigned_2 : uint32_t {
-	a,
-	b,
-	c,
-	count,
-	serialize_max_value = c,
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_max_value_unsigned_2>);
-static_assert(vide::enum_domain::has_max_value_enumerator<test_enumerator_max_value_unsigned_2>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_max_value_unsigned_2>);
-
-enum class test_enumerator_max_value_unsigned_3 : uint32_t {
-	count,
-	serialize_max_value = 0, // max_value cannot specify an empty domain
-};
-static_assert(1 == vide::enum_domain::count_specifiers<test_enumerator_max_value_3>);
-static_assert(vide::enum_domain::has_max_value_enumerator<test_enumerator_max_value_3>);
-static_assert(!vide::enum_domain::is_unbounded<test_enumerator_max_value_3>);
-
-// --- test_free_function_unbounded ------------------------------------------------------------------------------------
-
-enum class test_free_function_unbounded_0 : int32_t {
-};
-void serialize_enum_unbounded(test_free_function_unbounded_0) {}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_unbounded_0>);
-static_assert(vide::enum_domain::has_unbounded_free_function<test_free_function_unbounded_0>);
-static_assert(vide::enum_domain::is_unbounded<test_free_function_unbounded_0>);
-
-enum class test_free_function_unbounded_1 : int32_t {
-	a,
-	b,
-	c,
-};
-void serialize_enum_unbounded(test_free_function_unbounded_1) {}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_unbounded_1>);
-static_assert(vide::enum_domain::has_unbounded_free_function<test_free_function_unbounded_1>);
-static_assert(vide::enum_domain::is_unbounded<test_free_function_unbounded_1>);
-
-enum class test_free_function_unbounded_2 : int32_t {
-	a,
-	b,
-	c,
-	count,
-};
-void serialize_enum_unbounded(test_free_function_unbounded_2) {}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_unbounded_2>);
-static_assert(vide::enum_domain::has_unbounded_free_function<test_free_function_unbounded_2>);
-static_assert(vide::enum_domain::is_unbounded<test_free_function_unbounded_2>);
-
-enum class test_free_function_unbounded_3 : int32_t {
-	count,
-};
-void serialize_enum_unbounded(test_free_function_unbounded_3) {}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_unbounded_3>);
-static_assert(vide::enum_domain::has_unbounded_free_function<test_free_function_unbounded_3>);
-static_assert(vide::enum_domain::is_unbounded<test_free_function_unbounded_3>);
-
-// --- test_free_function_end_value ------------------------------------------------------------------------------------
-
-enum class test_free_function_end_value_0 : int32_t {
-};
-test_free_function_end_value_0 serialize_enum_end_value(test_free_function_end_value_0) {
-	return test_free_function_end_value_0{0};
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_end_value_0>);
-static_assert(vide::enum_domain::has_end_value_free_function_enum<test_free_function_end_value_0>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_end_value_0>);
-
-enum class test_free_function_end_value_1 : int32_t {
-	a,
-	b,
-	c,
-};
-std::underlying_type_t<test_free_function_end_value_1> serialize_enum_end_value(test_free_function_end_value_1) {
-	return std::to_underlying(test_free_function_end_value_1::c) + 1;
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_end_value_1>);
-static_assert(vide::enum_domain::has_end_value_free_function_underlying<test_free_function_end_value_1>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_end_value_1>);
-
-enum class test_free_function_end_value_2 : int32_t {
-	a,
-	b,
-	c,
-	count,
-};
-test_free_function_end_value_2 serialize_enum_end_value(test_free_function_end_value_2) {
-	return test_free_function_end_value_2::count;
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_end_value_2>);
-static_assert(vide::enum_domain::has_end_value_free_function_enum<test_free_function_end_value_2>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_end_value_2>);
-
-enum class test_free_function_end_value_3 : int32_t {
-	count,
-};
-std::underlying_type_t<test_free_function_end_value_3> serialize_enum_end_value(test_free_function_end_value_3) {
-	return std::to_underlying(test_free_function_end_value_3::count);
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_end_value_3>);
-static_assert(vide::enum_domain::has_end_value_free_function_underlying<test_free_function_end_value_3>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_end_value_3>);
-
-// --- test_free_function_max_value ------------------------------------------------------------------------------------
-
-enum class test_free_function_max_value_0 : int32_t {
-};
-test_free_function_max_value_0 serialize_enum_max_value(test_free_function_max_value_0) {
-	return test_free_function_max_value_0{0}; // max_value cannot specify an empty domain
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_max_value_0>);
-static_assert(vide::enum_domain::has_max_value_free_function_enum<test_free_function_max_value_0>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_max_value_0>);
-
-enum class test_free_function_max_value_1 : int32_t {
-	a,
-	b,
-	c,
-};
-std::underlying_type_t<test_free_function_max_value_1> serialize_enum_max_value(test_free_function_max_value_1) {
-	return std::to_underlying(test_free_function_max_value_1::c);
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_max_value_1>);
-static_assert(vide::enum_domain::has_max_value_free_function_underlying<test_free_function_max_value_1>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_max_value_1>);
-
-enum class test_free_function_max_value_2 : int32_t {
-	a,
-	b,
-	c,
-	count,
-};
-test_free_function_max_value_2 serialize_enum_max_value(test_free_function_max_value_2) {
-	return test_free_function_max_value_2::c;
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_max_value_2>);
-static_assert(vide::enum_domain::has_max_value_free_function_enum<test_free_function_max_value_2>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_max_value_2>);
-
-enum class test_free_function_max_value_3 : int32_t {
-	count,
-};
-std::underlying_type_t<test_free_function_max_value_3> serialize_enum_max_value(test_free_function_max_value_3) {
-	return std::to_underlying(test_free_function_max_value_3::count); // max_value cannot specify an empty domain
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_max_value_3>);
-static_assert(vide::enum_domain::has_max_value_free_function_underlying<test_free_function_max_value_3>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_max_value_3>);
-
-// --- test_free_function_verify ---------------------------------------------------------------------------------------
-
-enum class test_free_function_verify_0 : int32_t {
-};
-bool serialize_enum_verify(test_free_function_verify_0) {
-	return false;
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_verify_0>);
-static_assert(vide::enum_domain::has_verify_free_function<test_free_function_verify_0>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_verify_0>);
-
-enum class test_free_function_verify_1 : int32_t {
-	a,
-	b,
-	c,
-};
-bool serialize_enum_verify(test_free_function_verify_1 var) {
-	switch (var) {
-	case test_free_function_verify_1::a: [[fallthrough]];
-	case test_free_function_verify_1::b: [[fallthrough]];
-	case test_free_function_verify_1::c:
-		return true;
-	default:
-		return false;
-	}
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_verify_1>);
-static_assert(vide::enum_domain::has_verify_free_function<test_free_function_verify_1>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_verify_1>);
-
-enum class test_free_function_verify_2 : int32_t {
-	a,
-	b,
-	c,
-	count,
-};
-bool serialize_enum_verify(test_free_function_verify_2 var) {
-	switch (var) {
-	case test_free_function_verify_2::a: [[fallthrough]];
-	case test_free_function_verify_2::b: [[fallthrough]];
-	case test_free_function_verify_2::c:
-		return true;
-	default:
-		return false;
-	}
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_verify_2>);
-static_assert(vide::enum_domain::has_verify_free_function<test_free_function_verify_2>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_verify_2>);
-
-enum class test_free_function_verify_3 : int32_t {
-	count,
-};
-bool serialize_enum_verify(test_free_function_verify_3) {
-	return false;
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_verify_3>);
-static_assert(vide::enum_domain::has_verify_free_function<test_free_function_verify_3>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_verify_3>);
-
-enum class test_free_function_verify_odd_only : int32_t {
-};
-bool serialize_enum_verify(test_free_function_verify_odd_only var) {
-	return std::to_underlying(var) % 2 != 0;
-}
-static_assert(1 == vide::enum_domain::count_specifiers<test_free_function_verify_odd_only>);
-static_assert(vide::enum_domain::has_verify_free_function<test_free_function_verify_odd_only>);
-static_assert(!vide::enum_domain::is_unbounded<test_free_function_verify_odd_only>);
-
-// --- test_incorrect_multispec ----------------------------------------------------------------------------------------
-
-enum class test_incorrect_multispec_0 : int32_t {
-	serialize_unbounded,
-	serialize_end_value,
-};
-static_assert(2 == vide::enum_domain::count_specifiers<test_incorrect_multispec_0>);
-static_assert(vide::enum_domain::has_unbounded_enumerator<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_unbounded_free_function<test_incorrect_multispec_0>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_end_value_free_function_enum<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_end_value_free_function_underlying<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_max_value_enumerator<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_max_value_free_function_enum<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_max_value_free_function_underlying<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_verify_free_function<test_incorrect_multispec_0>);
-static_assert(vide::enum_domain::is_unbounded<test_incorrect_multispec_0>);
-
-enum class test_incorrect_multispec_1 : int32_t {
-	serialize_unbounded,
-};
-void serialize_enum_unbounded(test_incorrect_multispec_1) {}
-static_assert(2 == vide::enum_domain::count_specifiers<test_incorrect_multispec_1>);
-static_assert(vide::enum_domain::has_unbounded_enumerator<test_incorrect_multispec_1>);
-static_assert(vide::enum_domain::has_unbounded_free_function<test_incorrect_multispec_1>);
-static_assert(vide::enum_domain::has_end_value_enumerator<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_end_value_free_function_enum<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_end_value_free_function_underlying<test_incorrect_multispec_0>);
-static_assert(!vide::enum_domain::has_max_value_enumerator<test_incorrect_multispec_1>);
-static_assert(!vide::enum_domain::has_max_value_free_function_enum<test_incorrect_multispec_1>);
-static_assert(!vide::enum_domain::has_max_value_free_function_underlying<test_incorrect_multispec_1>);
-static_assert(!vide::enum_domain::has_verify_free_function<test_incorrect_multispec_1>);
-static_assert(vide::enum_domain::is_unbounded<test_incorrect_multispec_1>);
+static_assert(!vide::enum_domain::is_unbounded<test_ambiguous_annotations>);
+static_assert(!vide::enum_domain::is_unbounded<test_specialized_and_annotated>);
+static_assert(!vide::enum_domain::is_unbounded<test_misplaced_domain>);
 
 } // namespace ------------------------------------------------------------------------------------------
 
@@ -493,85 +191,60 @@ void verify_rejects(auto... values) {
 }
 
 TEST_CASE("enum domains") {
-	verify_accepts<test_nospec_unbounded_0>(0, 42, -42);
-	verify_accepts<test_nospec_unbounded_1>(0, 42, -42);
-	verify_accepts<test_nospec_unbounded_2>(test_nospec_unbounded_2::a, test_nospec_unbounded_2::b, test_nospec_unbounded_2::c, 0, 42, -42);
-	verify_accepts<test_nospec_unbounded_3>(0, 42, -42);
+	SUBCASE("no domain") {
+		verify_accepts<test_nospec_empty>(0, 42, -42);
+		verify_accepts<test_nospec>(0, 42, -42);
+		verify_accepts<test_nospec_unrelated_annotation>(0, 42, -42);
+	}
 
-	verify_accepts<test_enumerator_unbounded_0>(0, 42, -42);
-	verify_accepts<test_enumerator_unbounded_1>(0, 42, -42);
-	verify_accepts<test_enumerator_unbounded_2>(test_enumerator_unbounded_2::a, test_enumerator_unbounded_2::b, test_enumerator_unbounded_2::c, 0, 42, -42);
-	verify_accepts<test_enumerator_unbounded_3>(0, 42, -42);
+	SUBCASE("unbounded") {
+		verify_accepts<test_unbounded>(0, 42, -42, INT32_MIN, INT32_MAX);
+		verify_accepts<std::byte>(0, 255);
+		verify_accepts<test_specialized_unbounded>(0, 42, -42);
+	}
 
-	verify_accepts<test_free_function_unbounded_0>(0, 42, -42);
-	verify_accepts<test_free_function_unbounded_1>(0, 42, -42);
-	verify_accepts<test_free_function_unbounded_2>(test_free_function_unbounded_2::a, test_free_function_unbounded_2::b, test_free_function_unbounded_2::c, 0, 42, -42);
-	verify_accepts<test_free_function_unbounded_3>(0, 42, -42);
+	SUBCASE("enumerators") {
+		verify_accepts<test_enumerators_contiguous>(0, 1, 2);
+		verify_rejects<test_enumerators_contiguous>(-1, 3, 42, -42);
+		verify_accepts<test_enumerators_sparse>(-40, 0, 1, 4, 1000);
+		verify_rejects<test_enumerators_sparse>(-41, -39, -1, 2, 3, 5, 999, 1001);
+		verify_accepts<test_enumerators_unsigned>(3, 255);
+		verify_rejects<test_enumerators_unsigned>(0, 2, 4, 254);
+		verify_accepts<test_enumerators_char>('a', 'b');
+		verify_rejects<test_enumerators_char>(0, 'c', -1);
+	}
 
-	verify_rejects<test_enumerator_end_value_0>(-1, 0, 1, 42, -42);
-	verify_accepts<test_enumerator_end_value_1>(0, 1, 2);
-	verify_rejects<test_enumerator_end_value_1>(-1, 3, 42, -42);
-	verify_accepts<test_enumerator_end_value_2>(test_enumerator_end_value_2::a, test_enumerator_end_value_2::b, test_enumerator_end_value_2::c, 0, 1, 2);
-	verify_rejects<test_enumerator_end_value_2>(-1, 3, 42, -42);
-	verify_rejects<test_enumerator_end_value_3>(0, 42, -42);
+	SUBCASE("end_value") {
+		verify_accepts<test_end_value>(0, 1, 2);
+		verify_rejects<test_end_value>(-1, 3, 42, -42);
+		verify_rejects<test_end_value_empty>(0, 1, static_cast<uint32_t>(-1));
+		verify_accepts<test_end_value_enumerator>(0, 1, 2);
+		verify_rejects<test_end_value_enumerator>(-1, 3, 42);
+		verify_rejects<test_end_value_enumerator_only>(0, 1, static_cast<uint32_t>(-1));
+		verify_accepts<test_specialized_end_value>(0, 1);
+		verify_rejects<test_specialized_end_value>(-1, 2);
+	}
 
-	verify_rejects<test_enumerator_end_value_unsigned_0>(0, 1, 42, static_cast<uint32_t>(-1), static_cast<uint32_t>(-42));
-	verify_accepts<test_enumerator_end_value_unsigned_1>(0, 1, 2);
-	verify_rejects<test_enumerator_end_value_unsigned_1>(3, 42, static_cast<uint32_t>(-1), static_cast<uint32_t>(-42));
-	verify_accepts<test_enumerator_end_value_unsigned_2>(test_enumerator_end_value_unsigned_2::a, test_enumerator_end_value_unsigned_2::b, test_enumerator_end_value_unsigned_2::c, 0, 1, 2);
-	verify_rejects<test_enumerator_end_value_unsigned_2>(3, 42, static_cast<uint32_t>(-1), static_cast<uint32_t>(-42));
-	verify_rejects<test_enumerator_end_value_unsigned_3>(0, 1, 42, static_cast<uint32_t>(-1), static_cast<uint32_t>(-42));
+	SUBCASE("max_value") {
+		verify_accepts<test_max_value>(0, 1, 2);
+		verify_rejects<test_max_value>(3, 42, static_cast<uint32_t>(-1));
+		verify_accepts<test_max_value_zero>(0);  // max_value cannot specify an empty domain
+		verify_rejects<test_max_value_zero>(-1, 1);
+		verify_accepts<test_max_value_enumerator>(0, 1, 50, 100);
+		verify_rejects<test_max_value_enumerator>(101, 255);
+	}
 
-	verify_accepts<test_enumerator_max_value_0>(0);
-	verify_rejects<test_enumerator_max_value_0>(-1, 1, 42, -42);  // max_value cannot specify an empty domain
-	verify_accepts<test_enumerator_max_value_1>(0, 1, 2);
-	verify_rejects<test_enumerator_max_value_1>(-1, 3, 42, -42);
-	verify_accepts<test_enumerator_max_value_2>(test_enumerator_max_value_2::a, test_enumerator_max_value_2::b, test_enumerator_max_value_2::c, 0, 1, 2);
-	verify_rejects<test_enumerator_max_value_2>(-1, 3, 42, -42);
-	verify_accepts<test_enumerator_max_value_3>(0);
-	verify_rejects<test_enumerator_max_value_3>(42, -42);  // max_value cannot specify an empty domain
-
-	verify_accepts<test_enumerator_max_value_unsigned_0>(0);
-	verify_rejects<test_enumerator_max_value_unsigned_0>(1, 42, static_cast<uint32_t>(-1), static_cast<uint32_t>(-42));  // max_value cannot specify an empty domain
-	verify_accepts<test_enumerator_max_value_unsigned_1>(0, 1, 2);
-	verify_rejects<test_enumerator_max_value_unsigned_1>(3, 42, static_cast<uint32_t>(-1), static_cast<uint32_t>(-42));
-	verify_accepts<test_enumerator_max_value_unsigned_2>(test_enumerator_max_value_unsigned_2::a, test_enumerator_max_value_unsigned_2::b, test_enumerator_max_value_unsigned_2::c, 0, 1, 2);
-	verify_rejects<test_enumerator_max_value_unsigned_2>(3, 42, static_cast<uint32_t>(-1), static_cast<uint32_t>(-42));
-	verify_accepts<test_enumerator_max_value_unsigned_3>(0);
-	verify_rejects<test_enumerator_max_value_unsigned_3>(1, 42, static_cast<uint32_t>(-1), static_cast<uint32_t>(-42));  // max_value cannot specify an empty domain
-
-	verify_rejects<test_free_function_end_value_0>(0, 42, -42);
-	verify_accepts<test_free_function_end_value_1>(0);
-	verify_rejects<test_free_function_end_value_1>(42, -42);
-	verify_accepts<test_free_function_end_value_2>(test_free_function_end_value_2::a, test_free_function_end_value_2::b, test_free_function_end_value_2::c, 0);
-	verify_rejects<test_free_function_end_value_2>(42, -42);
-	verify_rejects<test_free_function_end_value_3>(0, 42, -42);
-
-	verify_accepts<test_free_function_max_value_0>(0);
-	verify_rejects<test_free_function_max_value_0>(42, -42);
-	verify_accepts<test_free_function_max_value_1>(0);
-	verify_rejects<test_free_function_max_value_1>(42, -42);
-	verify_accepts<test_free_function_max_value_2>(test_free_function_max_value_2::a, test_free_function_max_value_2::b, test_free_function_max_value_2::c, 0);
-	verify_rejects<test_free_function_max_value_2>(42, -42);
-	verify_accepts<test_free_function_max_value_3>(0);
-	verify_rejects<test_free_function_max_value_3>(42, -42);
-
-	verify_rejects<test_free_function_verify_0>(0, 42, -42);
-	verify_accepts<test_free_function_verify_1>(0);
-	verify_rejects<test_free_function_verify_1>(42, -42);
-	verify_accepts<test_free_function_verify_2>(test_free_function_verify_2::a, test_free_function_verify_2::b, test_free_function_verify_2::c, 0);
-	verify_rejects<test_free_function_verify_2>(42, -42);
-	verify_rejects<test_free_function_verify_3>(0, 42, -42);
-
-	verify_accepts<test_free_function_verify_odd_only>(-1, 1, 3);
-	verify_rejects<test_free_function_verify_odd_only>(0, 2, 42, -42);
-
-	// test_incorrect_multispec_* declare two domains; verify() on them must not compile
+	SUBCASE("valid_if") {
+		verify_accepts<test_valid_if_odd>(-1, 1, 3);
+		verify_rejects<test_valid_if_odd>(0, 2, 42, -42);
+		verify_accepts<test_specialized_valid_if>(0, 2, -2);
+		verify_rejects<test_specialized_valid_if>(1, -1);
+	}
 }
 
 TEST_CASE("an enum outside its domain is named in the exception") {
-	CHECK_THROWS_WITH_AS(vide::enum_domain::verify(test_free_function_verify_odd_only{2}),
-			"Invalid '{anonymous}::test_free_function_verify_odd_only' enum value '2'. The value is outside the enum domain.", vide::Exception);
+	CHECK_THROWS_WITH_AS(vide::enum_domain::verify(test_valid_if_odd{2}),
+			"Invalid '{anonymous}::test_valid_if_odd' enum value '2'. The value is outside the enum domain.", vide::Exception);
 }
 
 TEST_CASE_TEMPLATE("enum serialization", Ar, VIDE_ALL_ARCHIVES) {
@@ -579,14 +252,13 @@ TEST_CASE_TEMPLATE("enum serialization", Ar, VIDE_ALL_ARCHIVES) {
 		a,
 		b,
 		c,
-		serialize_end_value,
+		count [[=vide::end_value]],
 	};
 
-	enum class Unbounded : std::uint32_t {
+	enum class [[=vide::unbounded]] Unbounded : std::uint32_t {
 		a,
 		b,
 		c,
-		serialize_unbounded,
 	};
 
 	SUBCASE("values in the set") { // A loaded enum starts as 0 (a), so b and c show a load happened

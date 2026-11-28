@@ -31,6 +31,7 @@
 #pragma once
 
 #include <vide/details/throw.hpp>
+#include <vide/types/enum.hpp>
 #include <vide/types/std_string.hpp>
 #include <vide/serializer.hpp>
 
@@ -44,12 +45,11 @@ namespace bitset_detail {
 
 //! The type the bitset is encoded with
 /*! @internal */
-enum class type : uint8_t {
+enum class [[=vide::enumerators]] type : uint8_t {
 	ulong = 0,
 	ullong = 1,
 	string = 2,
 	bits = 3,
-	serialize_max_value = bits,
 };
 
 } // namespace bitset_detail -----------------------------------------------------------------------
@@ -150,7 +150,7 @@ struct serializer<std::bitset<N>> {
 					mask = static_cast<std::uint8_t>(mask >> 1);
 				}
 				break;
-			// default: branch is not needed, serialize_end_value takes care of it
+			// default: branch is not needed, the enum domain takes care of it
 			}
 			}
 		}

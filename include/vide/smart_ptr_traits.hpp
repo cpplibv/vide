@@ -42,7 +42,7 @@ consteval std::string_view custom_deleter_load_message() {
 
 /// The only deleter matching the new of a loaded object
 template <class T, class D>
-inline constexpr bool loadable_deleter = std::is_same_v<D, std::default_delete<T>>;
+constexpr inline bool loadable_deleter = std::is_same_v<D, std::default_delete<T>>;
 
 /// Constructs through vide::access, so allocate_shared reaches private default constructors; slow to compile
 template <class T>

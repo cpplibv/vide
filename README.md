@@ -389,14 +389,26 @@ ar.nvp("seed", seed, is_odd{});
 
 ### Enum domains
 
+An enum declares its valid values, checked on save and load, with an annotation:
+
 ```cpp
-enum class Color { red, green, blue, serialize_end_value }; // Valid: red, green, blue
+enum class [[=vide::enumerators]] Mode { read = 1, write = 4 };      // Valid: 1, 4
+enum class [[=vide::unbounded]] Flags : std::uint8_t { a = 1, b = 2 }; // Valid: any value
+enum class [[=vide::max_value(100)]] Percent : std::uint8_t {};        // Valid: [0, 100]
+enum class Color { red, green, blue, count [[=vide::end_value]] };    // Valid: [0, count)
+enum class Level { low, high [[=vide::max_value]] };                   // Valid: [0, high]
+enum class [[=vide::valid_if([](auto e) { return std::to_underlying(e) % 2 != 0; })]] Odd {};
 ```
 
-An enum declares its valid values with one of the enumerators `serialize_end_value`,
-`serialize_max_value` or `serialize_unbounded`, or with an ADL found free function
-`serialize_enum_end_value`, `serialize_enum_max_value`, `serialize_enum_unbounded` or `serialize_enum_verify`.
-Define `VIDE_STRICT_ENUM_DOMAIN=1` to require a domain on every serialized enum.
+`vide::end_value(N)` gives `[0, N)`. An enum you cannot annotate gets its domain from a specialization:
+
+```cpp
+template <>
+constexpr inline auto vide::enum_domain_of<lib::Color> = vide::end_value(lib::Color::count);
+```
+
+Enums without a domain are unbounded. With `VIDE_STRICT_ENUM_DOMAIN=1` they accept their enumerators only.
+Unbounded enums are bulk copied by the binary archives.
 
 ## Proxy archives
 
@@ -533,7 +545,7 @@ Define these before including vide, or project wide.
 |---|---|---|
 | `VIDE_SIZE_TYPE` | `std::uint32_t` | Type of stored container sizes |
 | `VIDE_POLYMORPHIC_ID_TYPE` | `std::uint16_t` | Type of stored polymorphic ids |
-| `VIDE_STRICT_ENUM_DOMAIN` | `0` | Require a domain on every enum |
+| `VIDE_STRICT_ENUM_DOMAIN` | `0` | Enums without a domain accept their enumerators only, instead of every value |
 | `VIDE_DIAGNOSTIC_COLORS` | `0` | Highlight type names in vide's compile errors with ANSI colors; logs without ANSI support show the escapes as text |
 | `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER` | `8` | Reservation budget as a multiple of the input size; beyond it containers grow element wise |
 | `VIDE_XML_ROOT_TAG_NAME` | `"root"` | Root element of XML archives |
@@ -594,11 +606,14 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - `saveBinaryValue` and `loadBinaryValue` of the text archives are gone; store binary data as a string of your
   own encoding. Data they wrote is a base64 string, `vide/external/base64.hpp` decodes it
 - Custom binary input archives rename `maximumBinaryReadSize()` to `unread_bytes()`
+- Enum domain enumerators become annotations: `enum class E { a, b, serialize_end_value }` becomes
+  `enum class E { a, b, count [[=vide::end_value]] }` or `enum class [[=vide::enumerators]] E { a, b }`, the same for
+  `serialize_max_value` and `serialize_unbounded` (`[[=vide::unbounded]]` on the enum); the
+  `serialize_enum_*` free functions become `vide::enum_domain_of<E>` specializations
 
 ## Roadmap
 
 - Reflection: comprehensive reflection based serialization and metaprogramming
-- Reflection: enum domains through annotations instead of special enumerators
 - Detailed error reports with serialization stack and archive position, also for validation
 - Visitor / foreach algorithms over serializable types
 - Archive wide and scoped versions: `ar.archive_version(...)`, `ar.scope_version(...)`
@@ -619,6 +634,10 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Remove the `THREAD_SAFE` option
 - Breaking: Every header requires static reflection (`-freflection`), not only `types/reflection.hpp`
 - Breaking: Enum value sets are called enum domains; `VIDE_STRICT_ENUM_VALUE_SET` is renamed to `VIDE_STRICT_ENUM_DOMAIN`
+- Breaking: Enum domains are annotations: `[[=vide::unbounded]]`, `[[=vide::end_value(N)]]` and `[[=vide::max_value(N)]]` on the enum or bare `[[=vide::end_value]]` / `[[=vide::max_value]]` on an enumerator replace the `serialize_unbounded`, `serialize_end_value` and `serialize_max_value` enumerators
+- Breaking: Specializations of `vide::enum_domain_of` replace the `serialize_enum_unbounded`, `serialize_enum_end_value`, `serialize_enum_max_value` and `serialize_enum_verify` free functions; `vide::valid_if(predicate)` replaces `serialize_enum_verify`
+- Breaking: Under `VIDE_STRICT_ENUM_DOMAIN` an enum without a domain accepts its declared enumerators instead of failing to compile
+- Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
 - Breaking: Remove `vide::NameValuePair`, `vide::make_nvp`, `VIDE_NVP` and `vide/nvp.hpp`; `ar.nvp("name", value)` names values
 - Breaking: Remove the `IgnoreNVP` archive flag and the `ignores_nvp` archive trait
 - Breaking: Remove `vide::defer`, `vide::binary_data`, `vide::make_size_tag` and `vide::make_map_item`; `ar.defer(value)` and `ar.binary_data(data, size)` replace the first two

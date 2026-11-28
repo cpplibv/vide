@@ -1,16 +1,15 @@
 //
-// Expected: more than one domain for the enum \[Color\]: serialize_end_value, serialize_max_value\.
-// Expected: Specify exactly one domain
+// Expected: more than one domain for the enum \[Color\]: \[\[=vide::enumerators\]\], count \[\[=vide::end_value\]\]\.
+// Expected: Specify one domain
 
 #include <vide/archives/binary.hpp>
 #include <vide/types/enum.hpp>
 
 
-enum class Color {
+enum class [[=vide::enumerators]] Color {
 	red,
 	green,
-	serialize_end_value,
-	serialize_max_value = green,
+	count [[=vide::end_value]],
 };
 
 void save_it(vide::BinaryOutputArchive& ar, const Color& value) {

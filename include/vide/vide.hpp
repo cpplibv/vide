@@ -117,10 +117,10 @@ consteval std::string_view missing_serializer_message() {
 /// True when text archives open a node for T; minimal types are written as a bare value.
 /// A variable template on purpose: binary archives never evaluate minimal_with
 template <bool TextArchive, class As, class T>
-inline constexpr bool uses_node = false;
+constexpr inline bool uses_node = false;
 
 template <class As, class T>
-inline constexpr bool uses_node<true, As, T> = !minimal_with<As, T>;
+constexpr inline bool uses_node<true, As, T> = !minimal_with<As, T>;
 
 } // namespace detail
 

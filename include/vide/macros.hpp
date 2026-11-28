@@ -164,17 +164,9 @@
 // =================================================================================================
 
 #ifndef VIDE_STRICT_ENUM_DOMAIN
-/// Specifies whether vide should require an enum domain on every serialized enum. Defaults to disabled
-/// When enabled, enums without a specified domain fail to compile.
-/// When disabled, enums without a specified domain are serialized as unbounded underlying type without
-/// any check during serialization/deserialization.
-///
-/// The enum domain can be specified for EnumType by:
-///		- Defining an enumerator @c serialize_unbounded inside the EnumType with any value. Valid values will be every underlying representation.
-///		- Defining an enumerator @c serialize_end_value inside the EnumType with the max value. Valid values will be: [0..end_value).
-///		- Defining a free function @c serialize_enum_unbounded(EnumType) returning void. Valid values will be every underlying representation.
-///		- Defining a free function @c serialize_enum_end_value(EnumType) returning underlying with the max value. Valid values will be: [0..end_value).
-///		- Defining a free function @c serialize_enum_verify(EnumType) returning bool that determines if the value is valid. Valid values will those which return true.
+/// Domain of an enum that specifies none. 0, the default: unbounded, every underlying value is valid.
+/// 1: its declared enumerators only, as [[=vide::enumerators]]; an enum without enumerators fails to compile.
+/// Domains are specified in vide/types/enum.hpp
 #define VIDE_STRICT_ENUM_DOMAIN 0
 #endif // VIDE_STRICT_ENUM_DOMAIN
 

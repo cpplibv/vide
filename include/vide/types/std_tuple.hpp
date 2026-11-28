@@ -25,7 +25,7 @@ consteval std::string tuple_element_name_of(std::size_t index) {
 /// Name of element I in text archives: "tuple_element3". Stored in the data, so it stays fixed
 /// (and cached across different types)
 template <std::size_t I>
-inline constexpr const char* tuple_element_name = std::define_static_string(tuple_element_name_of(I));
+constexpr inline const char* tuple_element_name = std::define_static_string(tuple_element_name_of(I));
 
 } // namespace detail
 

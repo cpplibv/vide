@@ -40,10 +40,10 @@ template <std::size_t N>
 }
 
 template <typename T>
-inline constexpr bool is_pair = false;
+constexpr inline bool is_pair = false;
 
 template <typename F, typename S>
-inline constexpr bool is_pair<std::pair<F, S>> = true;
+constexpr inline bool is_pair<std::pair<F, S>> = true;
 
 /// Floating point values in [-10000, 10000], integers over their full range, strings via random_basic_string(),
 /// pairs member-wise. Other types opt in with an ADL found make_random(std::type_identity<T>, std::mt19937&)

@@ -80,7 +80,7 @@ public:
 /// Wider than double, so stored as a string: long double, std::float128_t. Same on every platform on purpose,
 /// long double is a string even where it is a double
 template <class T>
-inline constexpr bool json_number_as_string = std::is_same_v<T, long double> ||
+constexpr inline bool json_number_as_string = std::is_same_v<T, long double> ||
 		(std::is_floating_point_v<T> && std::numeric_limits<T>::digits > std::numeric_limits<double>::digits);
 
 } // namespace vide::detail ------------------------------------------------------------------------

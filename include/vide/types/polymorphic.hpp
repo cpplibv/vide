@@ -40,7 +40,7 @@
 #define VIDE_REGISTER_TYPE_WITH_NAME(Name, ...) \
 	namespace vide::detail { \
 	template <> \
-	inline constexpr const char* polymorphic_name<__VA_ARGS__> = Name; \
+	constexpr inline const char* polymorphic_name<__VA_ARGS__> = Name; \
 	} /* namespace vide::detail */ \
 	VIDE_REGISTER_TYPE(__VA_ARGS__)
 

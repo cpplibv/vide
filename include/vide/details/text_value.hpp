@@ -40,7 +40,7 @@ template <std::integral T>
 using text_integer_t = std::conditional_t<std::is_signed_v<T>, std::make_signed_t<T>, std::make_unsigned_t<T>>;
 
 /// Holds any arithmetic value: the longest is a negative long double or float128 in scientific form
-inline constexpr std::size_t max_number_length = 64;
+constexpr inline std::size_t max_number_length = 64;
 
 /// Name of the index-th unnamed value of a node: 3 -> "value3"
 [[nodiscard]] inline ShortText<16> unnamed_name(std::uint32_t index) {
@@ -78,7 +78,7 @@ template <class T>
 
 /// libstdc++ without uselocale() (MinGW) parses long double through double: from_chars drops the extra digits
 /// and rejects anything beyond the range of double
-inline constexpr bool from_chars_long_double_via_double =
+constexpr inline bool from_chars_long_double_via_double =
 #if defined(__GLIBCXX__) && !defined(_GLIBCXX_HAVE_USELOCALE)
 		std::numeric_limits<long double>::digits > std::numeric_limits<double>::digits;
 #else

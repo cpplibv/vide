@@ -147,7 +147,7 @@ const void* downcast(const void* base) {
 }
 
 template <class T, class Base>
-inline constexpr PolymorphicBaseCast base_cast{&typeid(Base), &upcast<T, Base>, &downcast<T, Base>};
+constexpr inline PolymorphicBaseCast base_cast{&typeid(Base), &upcast<T, Base>, &downcast<T, Base>};
 
 template <class T>
 consteval auto makeCasts() {
@@ -167,15 +167,15 @@ consteval auto makeAmbiguous() {
 }
 
 template <class T>
-inline constexpr auto casts = makeCasts<T>();
+constexpr inline auto casts = makeCasts<T>();
 
 template <class T>
-inline constexpr auto ambiguous = makeAmbiguous<T>();
+constexpr inline auto ambiguous = makeAmbiguous<T>();
 
 } // namespace polymorphic_bases_detail
 
 template <class T>
-inline constexpr PolymorphicBases polymorphic_bases{
+constexpr inline PolymorphicBases polymorphic_bases{
 		&typeid(T), polymorphic_bases_detail::casts<T>, polymorphic_bases_detail::ambiguous<T>};
 
 /// Cast from the type of bases to base; nullptr for the type itself. Throws for a base it cannot pass through
@@ -257,7 +257,7 @@ consteval std::string_view unnamed_polymorphic_type_message() {
 
 /// Name of T in archives, its qualified name unless VIDE_REGISTER_TYPE_WITH_NAME gives one
 template <class T>
-inline constexpr const char* polymorphic_name = [] {
+constexpr inline const char* polymorphic_name = [] {
 	if constexpr (qualifiedName(^^T).empty()) {
 		static_assert(false, unnamed_polymorphic_type_message<T>());
 		return "";

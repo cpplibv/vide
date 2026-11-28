@@ -4,6 +4,7 @@
 #include <vide/types/std_variant.hpp>
 
 #include <string>
+#include <tuple>
 #include <variant>
 
 #include <doctest/doctest.h>
@@ -11,6 +12,7 @@
 #include "common/archives.hpp"
 #include "common/check_roundtrip.hpp"
 #include "common/random.hpp"
+#include "common/roundtrip.hpp"
 #include "common/sample_structs.hpp"
 
 
@@ -26,4 +28,10 @@ TEST_CASE_TEMPLATE("std::variant", Ar, VIDE_ALL_ARCHIVES) {
 	check_roundtrip<Ar>(Variant{random_value<StructInternalSplit>(gen)});
 	check_roundtrip<Ar>(Variant{random_value<StructExternalSerialize>(gen)});
 	check_roundtrip<Ar>(std::variant<std::monostate, int>{});
+}
+
+TEST_CASE_TEMPLATE("std::variant with an alternative index out of range throws", Ar, VIDE_ALL_ARCHIVES) {
+	const std::string data = save<Ar>(std::variant<int, double, char>{'c'});
+	CHECK_THROWS_WITH_AS((std::ignore = load<Ar, std::variant<int, double>>(data)),
+			"Invalid 'index' when deserializing std::variant", vide::Exception);
 }

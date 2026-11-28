@@ -3,23 +3,13 @@
 #include <vide/exception.hpp>
 #include <vide/serializer.hpp>
 
-#include <variant>
+#include <cstddef>
 #include <cstdint>
+#include <ranges>
+#include <variant>
 
 
 namespace vide { // --------------------------------------------------------------------------------
-namespace detail {
-
-template <std::size_t N, typename Archive, typename... Types>
-inline void load_std_variant(std::size_t index, Archive& ar, std::variant<Types...>& variant) {
-	if (N == index) {
-		variant.template emplace<N>();
-		ar.nvp("value", std::get<N>(variant));
-	} else if constexpr (N + 1 < sizeof...(Types))
-		load_std_variant<N + 1>(index, ar, variant);
-}
-
-} // namespace detail ------------------------------------------------------------------------------
 
 template <>
 struct serializer<std::monostate> {
@@ -34,18 +24,24 @@ struct serializer<std::variant<Types...>> {
 	template <class Archive>
 	static void serialize(Archive& ar, std::variant<Types...>& variant, std::uint32_t) {
 		if constexpr (Archive::is_output) {
-			const auto index = static_cast<uint8_t>(variant.index());
+			const auto index = static_cast<std::uint8_t>(variant.index());
 			ar.nvp("type", index);
 			std::visit([&](const auto& value) {
 				ar.nvp("value", value);
 			}, variant);
 		} else {
-			uint8_t index;
+			std::uint8_t index;
 			ar.nvp("type", index);
 			if (index >= sizeof...(Types))
 				throw vide::Exception("Invalid 'index' when deserializing std::variant");
 
-			detail::load_std_variant<0>(index, ar, variant);
+			template for (constexpr std::size_t I : std::views::indices(sizeof...(Types))) {
+				if (I == index) {
+					variant.template emplace<I>();
+					ar.nvp("value", std::get<I>(variant));
+					return;
+				}
+			}
 		}
 	}
 };

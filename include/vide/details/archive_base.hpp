@@ -72,6 +72,7 @@ public:
 	[[no_unique_address]] notnull_t notnull;
 	[[no_unique_address]] notnullrange_t notnullrange;
 	[[no_unique_address]] notempty_t notempty;
+	[[no_unique_address]] utf8_t utf8;
 
 	[[nodiscard]] constexpr maxsize_t maxsize(std::size_t limit) {
 		return maxsize_t{limit};

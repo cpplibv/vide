@@ -350,6 +350,8 @@ vide treats input data as untrusted:
 - Binary `bool` values other than `0` and `1` are rejected
 - Shared pointers are checked against the type they were first loaded as, polymorphic or not
 - Containers with unique keys reject duplicate keys
+- A `std::u8string` has to be valid UTF-8 in every archive, checked on both save and load; `std::string` holds any bytes,
+  the `utf8` validator opts in to the same check
 - Enums can declare their valid values, checked on both save and load
 - Built-in validators check individual values, such as sizes, null pointers or empty containers
 - User defined validators can enforce any further rule of the data model
@@ -362,6 +364,7 @@ template <class Archive> void serialize(Archive& ar) {
 	ar.nvp("tags", tags, ar.notempty, ar.maxsize(16));
 	ar.nvp("children", children, ar.ranged(ar.notnull));
 	ar.nvp("cache", cache, ar.indirect_maxsize(1024));
+	ar.nvp("name", name, ar.utf8);
 }
 ```
 
@@ -374,6 +377,7 @@ template <class Archive> void serialize(Archive& ar) {
 | `indirect(v)` | `!var \|\| v(*var)` |
 | `indirect_maxsize(n)` | `!var \|\| var->size() <= n` |
 | `ranged(v)` | `v(item)` for every item |
+| `utf8` | `var` is valid UTF-8; for contiguous ranges of single byte characters: `std::string`, `std::vector<char>`, ... |
 
 Validators are available on every archive (`ar.notnull`) and in the `vide` namespace (`vide::notnull`).
 They run before saving and after loading, a failure throws `vide::Exception`.
@@ -675,6 +679,8 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Rename `ar.safe_to_reserve<T>()` to `ar.claim_reserve_budget<T>()`: it spends the budget it returns
 - Breaking: `std::stack`, `std::queue` and a `std::priority_queue` with an empty comparator (`std::less`, ...) store their underlying container without a node of their own, which changes their JSON and XML data
 - Breaking: `std::u8string` is text in JSON and XML instead of an array of numbers, which changes its JSON and XML data
+- Add: Saving or loading a `std::u8string` that is not valid UTF-8 throws, in every archive
+- Add: `utf8` validator for `std::string` and other ranges of single byte characters
 - Breaking: `types/std_queue.hpp` no longer includes `types/functional.hpp`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only

@@ -1,6 +1,7 @@
 #include <vide/archives/proxy_archive.hpp>
 #include <vide/types/memory.hpp>
 #include <vide/types/std_optional.hpp>
+#include <vide/types/std_string.hpp>
 #include <vide/types/std_vector.hpp>
 #include <vide/vide.hpp>
 
@@ -127,6 +128,7 @@ struct DependentNameValidated {
 	std::vector<int> values{1, 2};
 	std::optional<std::vector<int>> optional{std::in_place, std::initializer_list<int>{1}};
 	std::vector<std::vector<int>> nested{{1}, {2, 3}};
+	std::string name = "\xC3\xA9";
 
 	template <class Archive>
 	void serialize(Archive& ar) {
@@ -134,6 +136,7 @@ struct DependentNameValidated {
 		ar.nvp("values", values, ar.notnullrange, ar.notempty, ar.minsize(1), ar.maxsize(2));
 		ar.nvp("optional", optional, ar.indirect(ar.notempty), ar.indirect_maxsize(1));
 		ar.nvp("nested", nested, ar.ranged(ar.maxsize(2)));
+		ar.nvp("name", name, ar.utf8);
 	}
 };
 
@@ -179,6 +182,24 @@ TEST_CASE_TEMPLATE("validators", Ar, VIDE_ALL_ARCHIVES) {
 		CHECK(loads<Ar>(std::vector<int>{0, 1, 2}, vide::minsize(2)));
 	}
 
+	SUBCASE("utf8") {
+		CHECK(accepts<Ar>(std::string{}, vide::utf8));
+		CHECK(accepts<Ar>(std::string("\xC3\xA9 \xF0\x9F\x98\x80 text"), vide::utf8));
+		CHECK(rejects<Ar>(std::string("ab\xC0\x80"), vide::utf8));
+		CHECK(accepts<Ar>(std::vector<unsigned char>{0xC3, 0xA9}, vide::utf8));
+		CHECK(rejects<Ar>(std::vector<unsigned char>{0xC3}, vide::utf8));
+		CHECK(accepts<Ar>(std::vector<std::string>{"a", "\xC3\xA9"}, vide::ranged(vide::utf8)));
+		CHECK(rejects<Ar>(std::vector<std::string>{"a", "\xFF"}, vide::ranged(vide::utf8)));
+	}
+
+	SUBCASE("utf8 names the ill-formed byte") {
+		std::ostringstream os;
+		typename Ar::output ar(os);
+		ar(0); // A JSON archive asserts (IsObject()) when closed empty
+		CHECK_THROWS_WITH_AS(ar(std::string("ab\xC0\x80"), vide::utf8),
+				"UTF-8 validation failed during serialization: text is not valid UTF-8. Ill-formed sequence at byte 2.", vide::Exception);
+	}
+
 	SUBCASE("validators combine in any order") {
 		CHECK(accepts<Ar>(41, vide::notnull, is_odd{}));
 		CHECK(accepts<Ar>(41, is_odd{}, vide::notnull));
@@ -219,6 +240,9 @@ TEST_CASE_TEMPLATE("validators", Ar, VIDE_ALL_ARCHIVES) {
 		DependentNameValidated invalid;
 		invalid.nested.push_back({1, 2, 3});
 		CHECK_FALSE(saves<Ar>(invalid));
+		DependentNameValidated ill_formed;
+		ill_formed.name = "\xFF";
+		CHECK_FALSE(saves<Ar>(ill_formed));
 	}
 
 	SUBCASE("archives opting out of enforce_validation ignore validators") {
@@ -231,6 +255,7 @@ TEST_CASE_TEMPLATE("validators", Ar, VIDE_ALL_ARCHIVES) {
 		CHECK(accepts<Unenforced>(41, is_odd{}, vide::notnull));
 		CHECK(accepts<Unenforced>(42, vide::notnull, is_odd{}));
 		CHECK(accepts<Unenforced>(42, is_odd{}, vide::notnull));
+		CHECK(accepts<Unenforced>(std::string("\xFF"), vide::utf8));
 	}
 
 	SUBCASE("verify() passes on success") {

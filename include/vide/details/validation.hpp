@@ -1,8 +1,10 @@
 #pragma once
 
 #include <vide/details/throw.hpp>
+#include <vide/details/utf8.hpp>
 
 #include <ranges>
+#include <string_view>
 #include <type_traits>
 
 
@@ -36,6 +38,17 @@ struct notempty_t {
 	void operator()(const T& var) const {
 		if (var.empty())
 			detail::throw_exception("Non-empty validation failed during serialization: object is empty.");
+	}
+};
+
+/// Any contiguous range of single bytes: std::string, std::vector<char>, std::array<std::uint8_t, N>, ...
+struct utf8_t {
+	template <std::ranges::contiguous_range T>
+			requires (sizeof(std::ranges::range_value_t<T>) == 1)
+	void operator()(const T& var) const {
+		const std::string_view text(reinterpret_cast<const char*>(std::ranges::data(var)), std::ranges::size(var));
+		if (const auto valid = detail::valid_utf8_length(text); valid != text.size())
+			detail::throw_invalid_utf8("UTF-8 validation failed during serialization: text is not valid UTF-8.", valid);
 	}
 };
 
@@ -92,6 +105,7 @@ struct ranged_t : private Base {
 constexpr inline notnull_t notnull;
 constexpr inline notnullrange_t notnullrange;
 constexpr inline notempty_t notempty;
+constexpr inline utf8_t utf8;
 
 [[nodiscard]] constexpr maxsize_t maxsize(std::size_t limit) {
 	return maxsize_t{limit};

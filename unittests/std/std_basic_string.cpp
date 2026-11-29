@@ -54,6 +54,23 @@ TEST_CASE_TEMPLATE("std::string and std::u8string", Ar, VIDE_ALL_ARCHIVES) {
 	CHECK_EQ(load<Ar, std::string>(save<Ar>(utf8)), narrow);
 }
 
+// Saved as a std::string, the bytes load; as a std::u8string, they have to be valid UTF-8
+TEST_CASE_TEMPLATE("std::u8string that is not valid UTF-8", Ar, VIDE_ALL_ARCHIVES) {
+	const std::string bytes = "ab\xC0\x80";
+	const std::u8string ill_formed(bytes.begin(), bytes.end());
+	CHECK_THROWS_AS((std::ignore = save<Ar>(ill_formed)), vide::Exception);
+	CHECK_THROWS_AS((std::ignore = load<Ar, std::u8string>(save<Ar>(bytes))), vide::Exception);
+	check_roundtrip<Ar>(bytes);
+}
+
+// The message of the serializer; JSON and XML name themselves in theirs
+TEST_CASE_TEMPLATE("std::u8string that is not valid UTF-8 in binary", Ar, VIDE_ALL_BINARY_ARCHIVES) {
+	const std::string bytes = "ab\xC0\x80";
+	const std::u8string ill_formed(bytes.begin(), bytes.end());
+	CHECK_THROWS_WITH_AS((std::ignore = save<Ar>(ill_formed)), "std::u8string is not valid UTF-8. Ill-formed sequence at byte 2.", vide::Exception);
+	CHECK_THROWS_WITH_AS((std::ignore = load<Ar, std::u8string>(save<Ar>(bytes))), "std::u8string is not valid UTF-8. Ill-formed sequence at byte 2.", vide::Exception);
+}
+
 // Text archives store them as arrays of numbers: only char and char8_t strings are text
 TEST_CASE_TEMPLATE("std::basic_string of wide and unicode characters", Ar, VIDE_ALL_ARCHIVES) {
 	auto gen = test_rng();

@@ -195,6 +195,15 @@ TEST_CASE("json values") {
 		CHECK_EQ(load_member<std::u8string>(R"({"v": "\u00e9 \ud83d\ude00"})"), u8"\u00E9 \U0001F600");
 	}
 
+	SUBCASE("std::u8string has to be valid UTF-8, std::string is stored byte for byte") {
+		const std::u8string ill_formed = {u8'a', u8'b', char8_t{0xC0}, char8_t{0x80}};
+		CHECK_THROWS_WITH_AS((std::ignore = save<JSONArchives>(ill_formed)),
+				"JSON archives cannot store a std::u8string that is not valid UTF-8. Ill-formed sequence at byte 2.", vide::Exception);
+		CHECK_THROWS_WITH_AS((std::ignore = load_member<std::u8string>("{\"v\": \"ab\xC0\x80\"}")),
+				"JSON string is not valid UTF-8. Ill-formed sequence at byte 2.", vide::Exception);
+		check_roundtrip<JSONArchives>(std::string("ab\xC0\x80"));
+	}
+
 	SUBCASE("strings keep their NUL characters") {
 		check_roundtrip<JSONArchives>(std::string("a\0b\0", 4));
 		check_roundtrip<JSONArchives>(std::u8string(u8"a\0b\0", 4));

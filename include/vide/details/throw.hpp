@@ -42,4 +42,10 @@ template <class = void>
 	throw Exception("Read size validation of " + requested + " failed.");
 }
 
+/// offset: of the first ill-formed sequence, as detail::valid_utf8_length() returns it
+template <class = void>
+[[noreturn]] VIDE_NOINLINE void throw_invalid_utf8(std::string_view message, std::size_t offset) {
+	throw Exception(std::string(message) + " Ill-formed sequence at byte " + std::to_string(offset) + ".");
+}
+
 } // namespace vide::detail ------------------------------------------------------------------------

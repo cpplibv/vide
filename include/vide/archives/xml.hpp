@@ -3,6 +3,7 @@
 #include <vide/concept.hpp>
 #include <vide/details/text_value.hpp>
 #include <vide/details/throw.hpp>
+#include <vide/details/utf8.hpp>
 #include <vide/details/util.hpp>
 #include <vide/exception.hpp>
 #include <vide/macros.hpp>
@@ -225,9 +226,13 @@ public:
 		if (value.find(u8'\0') != std::basic_string<char8_t, Traits, Alloc>::npos)
 			detail::throw_exception("XML archives cannot store a string with a NUL character.");
 
+		const std::string_view text(reinterpret_cast<const char*>(value.data()), value.size());
+		if (const auto valid = detail::valid_utf8_length(text); valid != text.size())
+			detail::throw_invalid_utf8("XML archives cannot store a std::u8string that is not valid UTF-8.", valid);
+
 		startNode();
 		insertType<std::basic_string<char8_t, Traits, Alloc>>();
-		writeText(std::string_view(reinterpret_cast<const char*>(value.data()), value.size()));
+		writeText(text);
 		finishNode();
 	}
 };
@@ -354,6 +359,11 @@ private:
 				detail::quoted_excerpt(detail::xml_text(element)) + std::string(problem) + std::string(typeName) + ".");
 	}
 
+	// No excerpt of the text on purpose: it would carry the ill-formed bytes into the message
+	[[noreturn]] VIDE_NOINLINE static void throwInvalidUtf8(const Element& element, std::size_t offset) {
+		detail::throw_invalid_utf8("XML element <" + std::string(detail::xml_name(element)) + "> text is not valid UTF-8.", offset);
+	}
+
 public:
 	using InputArchive::process_as;
 
@@ -378,7 +388,11 @@ public:
 
 	template <class As, class Traits, class Alloc>
 	VIDE_FORCE_INLINE void process_as(As&, std::basic_string<char8_t, Traits, Alloc>& value) {
-		const auto text = detail::xml_text(takeNext());
+		const Element& element = takeNext();
+		const auto text = detail::xml_text(element);
+		if (const auto valid = detail::valid_utf8_length(text); valid != text.size())
+			throwInvalidUtf8(element, valid);
+
 		// A byte copy on purpose: char8_t may not alias the char buffer of the parser, memcpy does not alias
 		value.resize_and_overwrite(text.size(), [&](char8_t* data, auto size) {
 			std::memcpy(data, text.data(), size);

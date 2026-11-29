@@ -1,10 +1,24 @@
 #pragma once
 
+#include <vide/details/throw.hpp>
+#include <vide/details/utf8.hpp>
 #include <vide/serializer.hpp>
 
+#include <concepts>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
+
+namespace vide::detail { // -----------------------------------------------------------------------
+
+/// Throws unless text is valid UTF-8.
+inline void verify_u8string(std::u8string_view text) {
+	if (const auto valid = valid_utf8_length(reinterpret_cast<const char*>(text.data())); valid != text.size())
+		throw_invalid_utf8("std::u8string is not valid UTF-8.", valid);
+}
+
+} // namespace vide::detail ------------------------------------------------------------------------
 
 namespace vide { // --------------------------------------------------------------------------------
 
@@ -13,6 +27,9 @@ struct serializer<std::basic_string<CharT, Traits, Alloc>> {
 	template <class Archive>
 	static void serialize(Archive& ar, std::basic_string<CharT, Traits, Alloc>& str, std::uint32_t) {
 		if constexpr (Archive::is_output) {
+			if constexpr (std::same_as<CharT, char8_t>)
+				detail::verify_u8string(str);
+
 			ar.size_tag(str.size());
 			if constexpr (Archive::template supports_binary<CharT>)
 				ar.binary_data(str.data(), str.size());
@@ -45,6 +62,9 @@ struct serializer<std::basic_string<CharT, Traits, Alloc>> {
 					}
 				}
 			}
+
+			if constexpr (std::same_as<CharT, char8_t>)
+				detail::verify_u8string(str);
 		}
 	}
 };

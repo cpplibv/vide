@@ -3,6 +3,7 @@
 #include <vide/concept.hpp>
 #include <vide/details/text_value.hpp>
 #include <vide/details/throw.hpp>
+#include <vide/details/utf8.hpp>
 #include <vide/details/util.hpp>
 #include <vide/exception.hpp>
 #include <vide/macros.hpp>
@@ -254,8 +255,12 @@ public:
 
 	template <class As, class Traits, class Alloc>
 	VIDE_FORCE_INLINE void process_as(As&, const std::basic_string<char8_t, Traits, Alloc>& value) {
+		const std::string_view text(reinterpret_cast<const char*>(value.data()), value.size());
+		if (const auto valid = detail::valid_utf8_length(text); valid != text.size())
+			detail::throw_invalid_utf8("JSON archives cannot store a std::u8string that is not valid UTF-8.", valid);
+
 		beginValue();
-		writeString(std::string_view(reinterpret_cast<const char*>(value.data()), value.size()));
+		writeString(text);
 	}
 };
 
@@ -455,9 +460,15 @@ public:
 		const Value& source = takeNext();
 		if (!source.IsString())
 			throwMismatch("string", source);
+
+		// No validation by the parser: raw bytes pass it as they are
+		const std::string_view text(source.GetString(), source.GetStringLength());
+		if (const auto valid = detail::valid_utf8_length(text); valid != text.size())
+			detail::throw_invalid_utf8("JSON string is not valid UTF-8.", valid);
+
 		// A byte copy on purpose: char8_t may not alias the char buffer of the parser, memcpy does not alias
-		value.resize_and_overwrite(source.GetStringLength(), [&](char8_t* data, auto size) {
-			std::memcpy(data, source.GetString(), size);
+		value.resize_and_overwrite(text.size(), [&](char8_t* data, auto size) {
+			std::memcpy(data, text.data(), size);
 			return size;
 		});
 	}

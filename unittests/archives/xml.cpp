@@ -233,4 +233,16 @@ TEST_CASE("xml errors") {
 		CHECK_THROWS_WITH_AS((std::ignore = save<XMLArchives>(std::string("a\0b", 3))), "XML archives cannot store a string with a NUL character.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = save<XMLArchives>(std::u8string(u8"a\0b", 3))), "XML archives cannot store a string with a NUL character.", vide::Exception);
 	}
+
+	SUBCASE("std::u8string has to be valid UTF-8, std::string is stored byte for byte") {
+		const std::u8string ill_formed = {u8'a', u8'b', char8_t{0xC0}, char8_t{0x80}};
+		CHECK_THROWS_WITH_AS((std::ignore = save<XMLArchives>(ill_formed)),
+				"XML archives cannot store a std::u8string that is not valid UTF-8. Ill-formed sequence at byte 2.", vide::Exception);
+		CHECK_THROWS_WITH_AS((std::ignore = load_child<std::u8string>("<v>ab\xC0\x80</v>")),
+				"XML element <v> text is not valid UTF-8. Ill-formed sequence at byte 2.", vide::Exception);
+		// The parser expands a character reference to a surrogate as it is
+		CHECK_THROWS_WITH_AS((std::ignore = load_child<std::u8string>("<v>a&#xD800;</v>")),
+				"XML element <v> text is not valid UTF-8. Ill-formed sequence at byte 1.", vide::Exception);
+		check_roundtrip<XMLArchives>(std::string("ab\xC0\x80"));
+	}
 }

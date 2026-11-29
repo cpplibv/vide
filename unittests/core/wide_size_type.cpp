@@ -73,9 +73,9 @@ TEST_CASE_TEMPLATE("64 bit VIDE_SIZE_TYPE size checks", Ar, VIDE_BINARY_ARCHIVES
 	std::istringstream is(save<Ar>(std::uint64_t{0}));
 	typename Ar::input ar(is);
 
-	SUBCASE("safe_to_reserve") {
-		CHECK_EQ(ar.template safe_to_reserve<std::uint64_t>(wrapping_count<std::uint64_t>), ar.unread_bytes() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER / sizeof(std::uint64_t));
-		CHECK_EQ(ar.template safe_to_reserve<std::uint64_t>(1), 0);
+	SUBCASE("claim_reserve_budget") {
+		CHECK_EQ(ar.template claim_reserve_budget<std::uint64_t>(wrapping_count<std::uint64_t>), ar.unread_bytes() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER / sizeof(std::uint64_t));
+		CHECK_EQ(ar.template claim_reserve_budget<std::uint64_t>(1), 0);
 	}
 
 	SUBCASE("validate_read_size") {

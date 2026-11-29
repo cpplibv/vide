@@ -29,7 +29,7 @@ struct serializer<std::basic_string<CharT, Traits, Alloc>> {
 				ar.binary_data(str.data(), str.size());
 
 			} else {
-				const auto reservable = ar.template safe_to_reserve<CharT>(size);
+				const auto reservable = ar.template claim_reserve_budget<CharT>(size);
 				if (reservable == size) {
 					str.resize(reservable);
 					for (CharT& element : str)

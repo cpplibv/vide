@@ -1,7 +1,7 @@
 #pragma once
 
+#include <vide/details/reserve.hpp>
 #include <vide/details/throw.hpp>
-#include <vide/details/traits.hpp>
 
 #include <utility>
 
@@ -17,14 +17,16 @@ inline void implementation_set_save(Archive& ar, const Set& set) {
 		ar(i);
 }
 
-template <class Archive, class Set>
+/// unique_keys: a duplicate key throws instead of vanishing in the container; false for the multi containers
+template <bool unique_keys, class Archive, class Set>
 inline void implementation_set_load(Archive& ar, Set& set) {
 	const auto size = ar.size_tag();
 
 	set.clear();
-	// Ordered sets have no reserve(); only a reserve spends of the reserve budget
-	if constexpr (requires { set.reserve(size); })
-		set.reserve(ar.template safe_to_reserve<typename Set::value_type>(size));
+
+	// Only a reserve spends of the reserve budget
+	if constexpr (util::reservable<Set>)
+		util::reserve(set, ar.template claim_reserve_budget<typename Set::value_type>(size));
 
 	for (typename Archive::size_type i = 0; i < size; ++i) {
 		typename Set::key_type key;
@@ -34,8 +36,7 @@ inline void implementation_set_load(Archive& ar, Set& set) {
 		set.emplace_hint(set.end(), std::move(key));
 	}
 
-	// A multi container keeps every element
-	if constexpr (traits::unique_keys<Set>)
+	if constexpr (unique_keys)
 		if (set.size() != size)
 			detail::throw_duplicate_keys(size - set.size());
 }

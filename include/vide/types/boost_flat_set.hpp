@@ -18,7 +18,7 @@ struct serializer<boost::container::flat_set<K, C, A>> {
 		if constexpr (Archive::is_output)
 			::vide::implementation_set_save(ar, set);
 		else
-			::vide::implementation_set_load(ar, set);
+			::vide::implementation_set_load<true>(ar, set);
 	}
 };
 
@@ -29,7 +29,7 @@ struct serializer<boost::container::flat_multiset<K, C, A>> {
 		if constexpr (Archive::is_output)
 			::vide::implementation_set_save(ar, multiset);
 		else
-			::vide::implementation_set_load(ar, multiset);
+			::vide::implementation_set_load<false>(ar, multiset);
 	}
 };
 

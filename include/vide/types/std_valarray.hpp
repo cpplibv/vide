@@ -31,7 +31,7 @@ struct serializer<std::valarray<T>> {
 				ar.binary_data(std::begin(valarray), valarray.size());
 
 			} else {
-				const auto reservable = ar.template safe_to_reserve<T>(size);
+				const auto reservable = ar.template claim_reserve_budget<T>(size);
 				if (reservable == size) {
 					valarray.resize(reservable);
 					for (T& element : valarray)

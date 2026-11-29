@@ -2,7 +2,7 @@
 
 #include <vide/macros.hpp>
 #include <vide/serializer.hpp>
-#include <vide/types/concept_pair_associative_container.hpp>
+#include <vide/types/implementation_map.hpp>
 
 #include <cstdint>
 #include <map>
@@ -17,7 +17,7 @@ struct serializer<std::map<K, T, C, A>> {
 		if constexpr (Archive::is_output)
 			::vide::implementation_map_save(ar, map);
 		else
-			::vide::implementation_map_load(ar, map);
+			::vide::implementation_map_load<true>(ar, map);
 	}
 };
 
@@ -28,7 +28,7 @@ struct serializer<std::multimap<K, T, C, A>> {
 		if constexpr (Archive::is_output)
 			::vide::implementation_map_save(ar, map);
 		else
-			::vide::implementation_map_load(ar, map);
+			::vide::implementation_map_load<false>(ar, map);
 	}
 };
 

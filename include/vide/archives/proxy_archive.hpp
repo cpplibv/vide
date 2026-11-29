@@ -175,8 +175,8 @@ public:
 	}
 
 	template <typename T>
-	[[nodiscard]] std::size_t safe_to_reserve(size_type numElements) requires is_input {
-		return ar.template safe_to_reserve<T>(numElements);
+	[[nodiscard]] std::size_t claim_reserve_budget(size_type numElements) requires is_input {
+		return ar.template claim_reserve_budget<T>(numElements);
 	}
 
 	template <typename T>

@@ -20,7 +20,7 @@ struct serializer<std::list<T, A>> {
 
 		} else { // Archive::is_input ---
 			const auto size = ar.size_tag();
-			const auto reservable = ar.template safe_to_reserve<T>(size);
+			const auto reservable = ar.template claim_reserve_budget<T>(size);
 
 			if (reservable == size) {
 				list.resize(reservable);

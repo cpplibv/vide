@@ -1,7 +1,7 @@
 #pragma once
 
+#include <vide/details/reserve.hpp>
 #include <vide/details/throw.hpp>
-#include <vide/details/traits.hpp>
 #include <vide/map_item.hpp>
 
 #include <utility>
@@ -18,16 +18,16 @@ inline void implementation_map_save(Archive& ar, const Map& map) {
 		ar(MapItem{i.first, i.second});
 }
 
-template <typename Archive, typename Map>
+/// unique_keys: a duplicate key throws instead of vanishing in the container; false for the multi containers
+template <bool unique_keys, typename Archive, typename Map>
 inline void implementation_map_load(Archive& ar, Map& map) {
 	const auto size = ar.size_tag();
-	const auto reservable = ar.template safe_to_reserve<typename Map::value_type>(size);
 
 	map.clear();
-	if constexpr (requires { map.reserve(reservable); })
-		// std::map / std::multimap has no reserve
-		// std::unordered_map / std::unordered_multimap has reserve
-		map.reserve(reservable);
+
+	// Only a reserve spends of the reserve budget
+	if constexpr (util::reservable<Map>)
+		util::reserve(map, ar.template claim_reserve_budget<typename Map::value_type>(size));
 
 	for (typename Archive::size_type i = 0; i < size; ++i) {
 		typename Map::key_type key;
@@ -38,8 +38,7 @@ inline void implementation_map_load(Archive& ar, Map& map) {
 		map.emplace_hint(map.end(), std::move(key), std::move(value));
 	}
 
-	// A multi container keeps every element
-	if constexpr (traits::unique_keys<Map>)
+	if constexpr (unique_keys)
 		if (map.size() != size)
 			detail::throw_duplicate_keys(size - map.size());
 }

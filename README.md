@@ -213,7 +213,7 @@ struct vide::serializer<Ring<T>> {
 		} else {
 			const auto size = ar.size_tag(); // Untrusted
 			ring.clear();
-			ring.reserve(ar.template safe_to_reserve<T>(size));
+			ring.reserve(ar.template claim_reserve_budget<T>(size));
 			for (std::size_t i = 0; i < size; ++i)
 				ar(ring.emplace_back());
 		}
@@ -223,9 +223,10 @@ struct vide::serializer<Ring<T>> {
 
 - `ar.size_tag(n)` comes before the elements. Binary archives store it; JSON and XML store none and count the
   children of the node on load, so hand edited data stays loadable. A size beyond `VIDE_SIZE_TYPE` throws
-- The loaded size comes from the input, so it is not trusted: `ar.template safe_to_reserve<T>(size)` is how
+- The loaded size comes from the input, so it is not trusted: `ar.template claim_reserve_budget<T>(size)` is how
   many elements to reserve up front. It draws on one budget per archive, `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER`
-  times the input size; past it the container grows one loaded element at a time
+  times the input size, and spends what it returns, so claim only right before a reserve; past it the container
+  grows one loaded element at a time
 - Contiguous plain values can skip the per element calls on binary archives:
 
 ```cpp
@@ -332,6 +333,7 @@ is pulled in implicitly.
 |---|---|
 | `std_vector`, `std_array`, `std_deque`, `std_list`, `std_forward_list`, `std_valarray` | Sequence containers |
 | `std_map`, `std_set`, `std_unordered_map`, `std_unordered_set` | Associative containers, `multi` variants included |
+| `std_flat_map`, `std_flat_set` | `std::flat_(multi)map`, `flat_(multi)set` |
 | `std_queue`, `std_stack` | Container adaptors, `priority_queue` included |
 | `std_string`, `std_pair`, `std_tuple`, `std_optional`, `std_variant` | Utilities |
 | `std_atomic`, `std_bitset`, `std_chrono`, `std_complex`, `functional` | Other std types |
@@ -612,6 +614,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - `saveBinaryValue` and `loadBinaryValue` of the text archives are gone; store binary data as a string of your
   own encoding. Data they wrote is a base64 string, `vide/external/base64.hpp` decodes it
 - Custom binary input archives rename `maximumBinaryReadSize()` to `unread_bytes()`
+- `ar.template safe_to_reserve<T>(size)` becomes `ar.template claim_reserve_budget<T>(size)`
 - Enum domain enumerators become annotations: `enum class E { a, b, serialize_end_value }` becomes
   `enum class E { a, b, count [[=vide::end_value]] }` or `enum class [[=vide::enumerators]] E { a, b }`, the same for
   `serialize_max_value` and `serialize_unbounded` (`[[=vide::unbounded]]` on the enum); the
@@ -669,11 +672,13 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: XML archives throw on saving a name that is not a valid XML name (`"1st"`, `"two words"`) instead of writing an invalid document; a name with whitespace did not even load back
 - Breaking: Text archive internals (`saveValue`, `loadValue`, `writeName`, `makeArray`, `loadSize`, `getNodeName`, ...) are private; custom proxies and archives use the archive API
 - Breaking: Rename the `vide::arithmetic` concept to `vide::Arithmetic`
+- Breaking: Rename `ar.safe_to_reserve<T>()` to `ar.claim_reserve_budget<T>()`: it spends the budget it returns
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations
 - Add: boost `flat_multiset` serializer
+- Add: `std::flat_map`, `std::flat_multimap`, `std::flat_set` and `std::flat_multiset` serializers
 - Add: Reflection based serialization of bit-fields; a loaded value too wide for its bit-field throws
 - Add: `VIDE_FORCE_INLINE`, always inlining the archive plumbing in debug builds too; define it empty to turn it off
 - Improve: Faster compilation of serializer lookup and polymorphic registration

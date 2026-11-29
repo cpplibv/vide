@@ -29,7 +29,7 @@ struct serializer<std::vector<T, A>> {
 				ar.binary_data(vector.data(), vector.size());
 
 			} else {
-				const auto reservable = ar.template safe_to_reserve<T>(size);
+				const auto reservable = ar.template claim_reserve_budget<T>(size);
 				if (reservable == size) {
 					vector.resize(reservable);
 					for (T& element : vector)
@@ -63,7 +63,7 @@ struct serializer<std::vector<bool, A>> {
 			const auto size = ar.size_tag();
 
 			// Packed storage: 8 elements per byte of budget
-			const auto reservable_bytes = ar.template safe_to_reserve<bool>(size / bits_per_byte);
+			const auto reservable_bytes = ar.template claim_reserve_budget<bool>(size / bits_per_byte);
 			if (reservable_bytes == size / bits_per_byte) {
 				vector.resize(size);
 				for (auto&& element : vector) {

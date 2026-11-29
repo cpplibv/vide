@@ -402,7 +402,7 @@ public:
 	}
 
 	/// Serializes the number of elements of a container, ahead of the elements.
-	/// Untrusted: size the container through safe_to_reserve() or validate_read_size()
+	/// Untrusted: size the container through claim_reserve_budget() or validate_read_size()
 	ArchiveType& size_tag(size_type& size) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		SizeTag<size_type&> tag{size};
@@ -422,23 +422,24 @@ public:
 				detail::throw_validation_failed(message);
 	}
 
-	/// Number of T to reserve up front for a container of numElements loaded elements, at most numElements.
-	/// Draws on a budget of VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER times the input size, shared by the whole
-	/// archive: a forged size cannot allocate more. Elements past it are added one by one, each loaded first
+	/// Claims room for up to numElements of T from the reserve budget and returns the number of T to reserve up
+	/// front. The budget, VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER times the input size, is shared by the whole
+	/// archive: a forged size cannot allocate more. Spent once claimed, so claim right before a reserve only.
+	/// Elements past the claim are added one by one, each loaded first
 	template <typename T>
-	[[nodiscard]] std::size_t safe_to_reserve(size_type numElements) {
+	[[nodiscard]] std::size_t claim_reserve_budget(size_type numElements) {
 		// Divided, not multiplied: numElements * sizeof(T) of a forged size can wrap around to a small number
 		const std::size_t budgetElements = reserveMemoryBudget / sizeof(T);
-		const std::size_t numSafeElements = numElements <= budgetElements ? static_cast<std::size_t>(numElements) : budgetElements;
-		reserveMemoryBudget -= numSafeElements * sizeof(T);
-		return numSafeElements;
+		const std::size_t claimedElements = numElements <= budgetElements ? static_cast<std::size_t>(numElements) : budgetElements;
+		reserveMemoryBudget -= claimedElements * sizeof(T);
+		return claimedElements;
 	}
 
 	/// Throws unless numElements of T fit the unread input, before resizing for a binary_data() load.
 	/// unread_bytes() of the archive reports them
 	template <typename T> requires is_binary_archive
 	void validate_read_size(size_type numElements) {
-		// Divided, not multiplied, like safe_to_reserve()
+		// Divided, not multiplied, like claim_reserve_budget()
 		if (numElements > static_cast<ArchiveType&>(*this).unread_bytes() / sizeof(T))
 			detail::throw_read_size_failed(numElements, sizeof(T));
 	}

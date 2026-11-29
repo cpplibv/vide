@@ -39,7 +39,7 @@ struct ReserveBudgetSpender {
 	template <typename Archive>
 	void serialize(Archive& ar) {
 		if constexpr (Archive::is_input)
-			std::ignore = ar.template safe_to_reserve<std::byte>(std::numeric_limits<typename Archive::size_type>::max());
+			std::ignore = ar.template claim_reserve_budget<std::byte>(std::numeric_limits<typename Archive::size_type>::max());
 	}
 
 	constexpr bool operator==(const ReserveBudgetSpender&) const = default;

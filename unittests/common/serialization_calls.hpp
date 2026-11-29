@@ -133,8 +133,10 @@ void count_instances(const T& value, std::size_t& count, std::unordered_set<cons
 	} else if constexpr (requires { typename T::container_type; } && !requires { value.begin(); }) {
 		count_instances<S>(adapter_container(value), count, visited_pointees);
 	} else if constexpr (requires { std::begin(value); }) {
-		for (const auto& element : value)
-			count_instances<S>(element, count, visited_pointees);
+		// A range of itself (std::filesystem::path: "a" -> ["a"]) would never bottom out; it holds nothing else
+		if constexpr (!std::is_same_v<std::remove_cvref_t<decltype(*std::begin(value))>, T>)
+			for (const auto& element : value)
+				count_instances<S>(element, count, visited_pointees);
 	} else if constexpr (requires { std::tuple_size<T>::value; }) {
 		std::apply([&](const auto&... members) { (count_instances<S>(members, count, visited_pointees), ...); }, value);
 	} else if constexpr (requires { std::visit([](const auto&) {}, value); }) {

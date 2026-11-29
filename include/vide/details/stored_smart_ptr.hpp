@@ -10,14 +10,17 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <new>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <typeindex>
+#include <utility>
 
 
 namespace vide::detail { // ------------------------------------------------------------------------
 
-static constexpr std::size_t SmartPtrMaxSize = VIDE_SMART_PTR_MAX_SIZE;
+constexpr inline std::size_t SmartPtrMaxSize = VIDE_SMART_PTR_MAX_SIZE;
 
 template <class Pointer>
 consteval std::string_view oversized_smart_ptr_message() {
@@ -29,11 +32,49 @@ consteval std::string_view oversized_smart_ptr_message() {
 
 // -------------------------------------------------------------------------------------------------
 
-struct StoredInputPointer {
+/// One smart pointer of any type up to SmartPtrMaxSize bytes, type erased: kept in place, destroyed with its own type
+class StoredPointer {
 	using DeleteFn = void(*)(void* self);
-	using AssignFn = void(*)(void* to, const void* from);
+
+protected:
+	alignas(sizeof(void*)) std::byte storage[SmartPtrMaxSize]{};
+
+private:
+	/// nullptr until emplace(): an entry stays empty when serialization threw before its pointer existed
+	DeleteFn deleteFn = nullptr;
 
 public:
+	StoredPointer() = default;
+	StoredPointer(const StoredPointer&) = delete;
+	StoredPointer(StoredPointer&&) = delete;
+	StoredPointer& operator=(const StoredPointer&) = delete;
+	StoredPointer& operator=(StoredPointer&&) = delete;
+
+	~StoredPointer() {
+		if (deleteFn != nullptr)
+			deleteFn(storage);
+	}
+
+	[[nodiscard]] bool isAssigned() const {
+		return deleteFn != nullptr;
+	}
+
+protected:
+	template <typename Pointer, typename PointerArg>
+	void emplace(PointerArg&& pointer) {
+		assert(deleteFn == nullptr);
+		deleteFn = +[](void* self) {
+			static_cast<Pointer*>(self)->~Pointer();
+		};
+		new(storage) Pointer(std::forward<PointerArg>(pointer));
+	}
+};
+
+// -------------------------------------------------------------------------------------------------
+
+struct StoredInputPointer : StoredPointer {
+	using AssignFn = void(*)(void* to, const void* from);
+
 	util::ObjectType objectType = util::object_type<void>;
 	const SmartPtrTag* pointerType = nullptr;
 	polymorphic_detail::InputSerializers::UpcastFn upcast = nullptr;
@@ -41,17 +82,9 @@ public:
 	void* object = nullptr;
 
 private:
-	alignas(sizeof(void*)) std::byte storage[SmartPtrMaxSize]{};
 	AssignFn assignFn = nullptr;
-	DeleteFn deleteFn = nullptr;
 
 public:
-	StoredInputPointer() = default;
-	StoredInputPointer(const StoredInputPointer& rhs) = delete;
-	StoredInputPointer(StoredInputPointer&& rhs) = delete;
-	StoredInputPointer& operator=(const StoredInputPointer& rhs) = delete;
-	StoredInputPointer& operator=(StoredInputPointer&& rhs) = delete;
-
 	template <typename PointerArg>
 	void assign(PointerArg&& pointer_, util::ObjectType objectType_, const SmartPtrTag* pointerType_,
 			polymorphic_detail::InputSerializers::UpcastFn upcast_ = nullptr, void* object_ = nullptr) {
@@ -60,8 +93,6 @@ public:
 		if constexpr (sizeof(Pointer) > SmartPtrMaxSize) {
 			static_assert(false, oversized_smart_ptr_message<Pointer>());
 		} else {
-			assert(deleteFn == nullptr);
-
 			objectType = objectType_;
 			pointerType = pointerType_;
 			upcast = upcast_;
@@ -69,15 +100,12 @@ public:
 			assignFn = +[](void* to, const void* from) {
 				*static_cast<Pointer*>(to) = *static_cast<const Pointer*>(from);
 			};
-			deleteFn = +[](void* self) {
-				static_cast<Pointer*>(self)->~Pointer();
-			};
-			new(storage) Pointer(std::forward<PointerArg>(pointer_));
+			emplace<Pointer>(std::forward<PointerArg>(pointer_));
 		}
 	}
 
 	/// Throws unless the pointer loaded under ref holds a objectType_ through pointerType_, loaded without polymorphism
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE void checkLoaded(std::uint32_t ref, const util::ObjectType& objectType_, const SmartPtrTag& pointerType_) const {
 		if (pointerType != &pointerType_)
@@ -96,57 +124,21 @@ public:
 		assert(assignFn != nullptr);
 		assignFn(pointer, storage);
 	}
-
-	~StoredInputPointer() {
-		// Unassigned when loading threw before the pointer existed (unknown type name, ambiguous base, ...)
-		if (deleteFn != nullptr)
-			deleteFn(storage);
-	}
 };
 
 // -------------------------------------------------------------------------------------------------
 
-struct StoredOutputPointer {
-	using DeleteFn = void(*)(void* self);
-	using AssignFn = void(*)(void* to, const void* from);
-
-public:
+struct StoredOutputPointer : StoredPointer {
 	std::uint32_t ref = 0;
-
-private:
-	alignas(sizeof(void*)) std::byte storage[SmartPtrMaxSize]{};
-	DeleteFn deleteFn = nullptr;
-
-public:
-	StoredOutputPointer() = default;
-	StoredOutputPointer(const StoredOutputPointer& rhs) = delete;
-	StoredOutputPointer(StoredOutputPointer&& rhs) = delete;
-	StoredOutputPointer& operator=(const StoredOutputPointer& rhs) = delete;
-	StoredOutputPointer& operator=(StoredOutputPointer&& rhs) = delete;
 
 	template <typename PointerArg>
 	void assign(PointerArg&& pointer_) {
 		using Pointer = std::remove_reference_t<PointerArg>;
 		// A branch of its own: the placement new would follow up with a warning
-		if constexpr (sizeof(Pointer) > SmartPtrMaxSize) {
+		if constexpr (sizeof(Pointer) > SmartPtrMaxSize)
 			static_assert(false, oversized_smart_ptr_message<Pointer>());
-		} else {
-			assert(deleteFn == nullptr);
-
-			deleteFn = +[](void* self) {
-				static_cast<Pointer*>(self)->~Pointer();
-			};
-			new(storage) Pointer(std::forward<PointerArg>(pointer_));
-		}
-	}
-
-	bool isAssigned() const {
-		return deleteFn != nullptr;
-	}
-
-	~StoredOutputPointer() {
-		assert(deleteFn != nullptr);
-		deleteFn(storage);
+		else
+			emplace<Pointer>(std::forward<PointerArg>(pointer_));
 	}
 };
 

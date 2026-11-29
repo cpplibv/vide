@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/std_queue.hpp>
 
 #include <cstddef>
@@ -26,6 +24,11 @@ TEST_CASE_TEMPLATE("std::queue", Ar, VIDE_ALL_ARCHIVES) {
 		for_each_sample_struct([&]<typename S> {
 			check_roundtrip<Ar>(random_container<std::queue<S>>(gen, element_count));
 		});
+	}
+
+	SUBCASE("into a non-empty container") {
+		check_load_over<Ar>(random_container<std::queue<int>>(gen, element_count), random_container<std::queue<int>>(gen, 3));
+		check_load_over<Ar>(random_container<std::queue<int>>(gen, 3), random_container<std::queue<int>>(gen, element_count));
 	}
 
 	SUBCASE("empty") {

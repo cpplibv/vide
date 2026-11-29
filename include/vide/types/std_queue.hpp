@@ -1,8 +1,9 @@
 #pragma once
 
-#include <vide/types/functional.hpp> // The default comparator for queue is less
-#include <vide/types/std_deque.hpp> // The default container for queue is deque, so let's include that too
-#include <vide/types/std_vector.hpp> // The default container for priority_queue is vector
+// The defaults: std::deque for queue, std::vector and std::less for priority_queue
+#include <vide/types/functional.hpp>
+#include <vide/types/std_deque.hpp>
+#include <vide/types/std_vector.hpp>
 
 #include <cstdint>
 #include <queue>
@@ -11,8 +12,7 @@
 namespace vide { // --------------------------------------------------------------------------------
 namespace queue_detail {
 
-//! Allows access to the protected container in queue
-/*! @internal */
+/// The protected container of queue, reached through a derived class
 template <class T, class C>
 inline const C& container(const std::queue<T, C>& queue) {
 	struct H : public std::queue<T, C> {
@@ -24,8 +24,7 @@ inline const C& container(const std::queue<T, C>& queue) {
 	return H::get(queue);
 }
 
-//! Allows access to the protected container in priority queue
-/*! @internal */
+/// The protected container of priority_queue
 template <class T, class C, class Comp>
 inline const C& container(const std::priority_queue<T, C, Comp>& priority_queue) {
 	struct H : public std::priority_queue<T, C, Comp> {
@@ -37,8 +36,7 @@ inline const C& container(const std::priority_queue<T, C, Comp>& priority_queue)
 	return H::get(priority_queue);
 }
 
-//! Allows access to the protected comparator in priority queue
-/*! @internal */
+/// The protected comparator of priority_queue
 template <class T, class C, class Comp>
 inline const Comp& comparator(const std::priority_queue<T, C, Comp>& priority_queue) {
 	struct H : public std::priority_queue<T, C, Comp> {

@@ -23,14 +23,15 @@ Element validation
 			validation function (TYPE ERASED! To not permutate)
 	the element validation solution
 		OR element substitute serializer
-
 	maybe also collapse the validators chain to a single composition (maybe even add operator && support)
+	container serialization is special
 
 
 
 vide: Element validation
 vide: On exception include the "stack trace" of archive and serialization stack
 vide: archive.version, a single version number for the whole archive
+		Archive-wide and/or scoped versions: `ar.archive_version(...)`, `ar.scope_version(...)`
 
 
 vide: polymorphic with proxy archives?

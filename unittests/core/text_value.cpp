@@ -1,5 +1,3 @@
-//
-
 #include <vide/details/text_value.hpp>
 
 #include <clocale>

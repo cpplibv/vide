@@ -1,5 +1,3 @@
-// Created by Vader on 2022.02.14.
-
 #pragma once
 
 #include <vide/types/enum.hpp>

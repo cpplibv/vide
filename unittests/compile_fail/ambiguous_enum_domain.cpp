@@ -1,4 +1,3 @@
-//
 // Expected: more than one domain for the enum \[Color\]: \[\[=vide::enumerators\]\], count \[\[=vide::end_value\]\]\.
 // Expected: Specify one domain
 

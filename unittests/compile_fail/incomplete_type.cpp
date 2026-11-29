@@ -1,4 +1,3 @@
-//
 // Expected: cannot serialize the incomplete type \[Incomplete\]
 
 #include <vide/archives/binary.hpp>

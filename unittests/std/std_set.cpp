@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/std_set.hpp>
 #include <vide/types/std_string.hpp>
 #include <vide/types/std_vector.hpp>
@@ -43,6 +41,11 @@ TEST_CASE_TEMPLATE("std::set", Ar, VIDE_ALL_ARCHIVES) {
 		for (std::size_t i = 0; i < 10; ++i)
 			nested.insert(random_container<std::vector<StructInternalSerialize>>(gen, element_count));
 		check_roundtrip<Ar>(nested);
+	}
+
+	SUBCASE("into a non-empty container") {
+		check_load_over<Ar>(random_container<std::set<int>>(gen, element_count), random_container<std::set<int>>(gen, 3));
+		check_load_over<Ar>(random_container<std::set<int>>(gen, 3), random_container<std::set<int>>(gen, element_count));
 	}
 
 	SUBCASE("empty") {

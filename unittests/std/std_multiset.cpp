@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/std_set.hpp>
 #include <vide/types/std_string.hpp>
 
@@ -54,6 +52,11 @@ TEST_CASE_TEMPLATE("std::multiset", Ar, VIDE_ALL_ARCHIVES) {
 		}
 		const auto loaded = roundtrip_as<Ar, std::multiset<OrderChecker>>(descending);
 		CHECK(std::ranges::equal(loaded, std::vector<OrderChecker>{{10, 1}, {10, 2}, {10, 3}, {20, 1}, {20, 2}, {20, 3}}));
+	}
+
+	SUBCASE("into a non-empty container") {
+		check_load_over<Ar>(random_container<std::multiset<int>>(gen, element_count), random_container<std::multiset<int>>(gen, 3));
+		check_load_over<Ar>(random_container<std::multiset<int>>(gen, 3), random_container<std::multiset<int>>(gen, element_count));
 	}
 
 	SUBCASE("empty") {

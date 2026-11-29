@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/std_atomic.hpp>
 #include <vide/types/std_chrono.hpp>
 #include <vide/types/std_vector.hpp>

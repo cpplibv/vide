@@ -1,4 +1,3 @@
-//
 // Expected: cannot track the smart pointer \[std::shared_ptr<int>\]: it takes [0-9]+ bytes, VIDE_SMART_PTR_MAX_SIZE allows 4\.
 // Expected: Define VIDE_SMART_PTR_MAX_SIZE to at least [0-9]+, project wide
 

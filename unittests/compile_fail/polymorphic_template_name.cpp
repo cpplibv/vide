@@ -1,4 +1,3 @@
-//
 // Expected: cannot name the polymorphic type \[Box<int>\] in archives: template specializations
 // Expected: Register it with VIDE_REGISTER_TYPE_WITH_NAME
 

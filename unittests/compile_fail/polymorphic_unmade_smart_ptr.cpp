@@ -1,4 +1,3 @@
-//
 // Expected: cannot load polymorphic objects into \[my::shared<Shape>\]: the registry makes only
 // Expected: std::shared_ptr owners
 

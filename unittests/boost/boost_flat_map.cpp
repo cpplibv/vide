@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/boost_flat_map.hpp>
 #include <vide/types/memory.hpp>
 #include <vide/types/std_map.hpp>
@@ -81,6 +79,11 @@ TEST_CASE_TEMPLATE("boost::container::flat_map", Ar, VIDE_ALL_ARCHIVES) {
 		CHECK(same_pointees(loaded_shared, shared));
 	}
 
+	SUBCASE("into a non-empty container") {
+		check_load_over<Ar>(random_container<boost::container::flat_map<int, int>>(gen, element_count), random_container<boost::container::flat_map<int, int>>(gen, 3));
+		check_load_over<Ar>(random_container<boost::container::flat_map<int, int>>(gen, 3), random_container<boost::container::flat_map<int, int>>(gen, element_count));
+	}
+
 	SUBCASE("empty") {
 		check_roundtrip<Ar>(flat_map<int, int>{});
 	}
@@ -137,6 +140,11 @@ TEST_CASE_TEMPLATE("boost::container::flat_multimap", Ar, VIDE_ALL_ARCHIVES) {
 		}
 		const auto loaded = roundtrip_as<Ar, flat_multimap<int, int>>(descending);
 		CHECK(std::ranges::equal(loaded, std::vector<std::pair<int, int>>{{10, 1}, {10, 2}, {10, 3}, {20, 1}, {20, 2}, {20, 3}}));
+	}
+
+	SUBCASE("into a non-empty container") {
+		check_load_over<Ar>(random_container<boost::container::flat_multimap<int, int>>(gen, element_count), random_container<boost::container::flat_multimap<int, int>>(gen, 3));
+		check_load_over<Ar>(random_container<boost::container::flat_multimap<int, int>>(gen, 3), random_container<boost::container::flat_multimap<int, int>>(gen, element_count));
 	}
 
 	SUBCASE("empty") {

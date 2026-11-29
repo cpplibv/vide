@@ -1,4 +1,3 @@
-//
 // Expected: more than one member serializer for \[Both\] with archive \[vide::BinaryOutputArchive\]: serialize\(ar\), save\(ar, version\)\.
 // Expected: specialize vide::serializer<T> to pick one explicitly
 

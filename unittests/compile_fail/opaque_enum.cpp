@@ -1,4 +1,3 @@
-//
 // Expected: cannot serialize the enum \[Opaque\] from an opaque declaration
 
 #include <vide/archives/binary.hpp>

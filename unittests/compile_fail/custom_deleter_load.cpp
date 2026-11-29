@@ -1,4 +1,3 @@
-//
 // Expected: cannot load \[std::unique_ptr<int, FreeDeleter>\]: it creates the object with new, which only
 // Expected: std::default_delete releases
 

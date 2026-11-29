@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/memory.hpp>
 
 #include <memory>

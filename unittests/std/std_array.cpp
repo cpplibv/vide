@@ -1,10 +1,10 @@
-//
-
 #include <vide/types/std_array.hpp>
+#include <vide/types/std_string.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <string>
 
 #include <doctest/doctest.h>
 
@@ -32,6 +32,11 @@ TEST_CASE_TEMPLATE("std::array", Ar, VIDE_ALL_ARCHIVES) {
 		for_each_sample_struct([&]<typename S> {
 			check_roundtrip<Ar>(random_array<S, 100>(gen));
 		});
+	}
+
+	SUBCASE("into an array holding other values") {
+		check_load_over<Ar>(std::array<int, 3>{1, 2, 3}, std::array<int, 3>{4, 5, 6});
+		check_load_over<Ar>(std::array<std::string, 2>{"a", "b"}, std::array<std::string, 2>{"long previous", "values"});
 	}
 
 	SUBCASE("empty") {

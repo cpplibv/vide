@@ -29,6 +29,7 @@ Fast, hardened against malicious input, easy to extend and free of external depe
 - **Reflection** - serialize aggregates without boilerplate using C++26 static reflection
 - **Versioning** - per class versions, with helpers to skip or convert data written by older versions
 - **Polymorphism** - smart pointers to polymorphic bases, also across shared libraries
+- **Tested** - near 100% line coverage of the library by the unit tests, every archive for every feature ([report](https://cpplibv.github.io/vide/coverage/))
 
 ## Requirements
 
@@ -554,6 +555,7 @@ Define these before including vide, or project wide.
 | `VIDE_XML_ROOT_TAG_NAME` | `"root"` | Root element of XML archives |
 | `VIDE_CLASS_VERSION_TAG_NAME` | `"vide_class_version"` | Name of stored class versions in text archives |
 | `VIDE_FUNCTION_NAME_*` | `serialize`, `save`, ... | Names of the member serialization functions |
+| `VIDE_FORCE_INLINE` | always inline attribute | Applied to the archive plumbing, one stack frame less per value in debug builds; define it empty to turn it off |
 
 CMake options, all on by default when vide is the top level project:
 `VIDE_BUILD_TESTS`, `VIDE_BUILD_SANDBOX`, `VIDE_BUILD_DOC`, `VIDE_INSTALL`.
@@ -666,16 +668,22 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Remove `std::nullptr_t` support from the JSON and XML archives, no other archive had it
 - Breaking: XML archives throw on saving a name that is not a valid XML name (`"1st"`, `"two words"`) instead of writing an invalid document; a name with whitespace did not even load back
 - Breaking: Text archive internals (`saveValue`, `loadValue`, `writeName`, `makeArray`, `loadSize`, `getNodeName`, ...) are private; custom proxies and archives use the archive API
+- Breaking: Rename the `vide::arithmetic` concept to `vide::Arithmetic`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations
 - Add: boost `flat_multiset` serializer
+- Add: Reflection based serialization of bit-fields; a loaded value too wide for its bit-field throws
+- Add: `VIDE_FORCE_INLINE`, always inlining the archive plumbing in debug builds too; define it empty to turn it off
 - Improve: Faster compilation of serializer lookup and polymorphic registration
 - Improve: Shallower call stacks, easier to step through in a debugger
 - Improve: Faster portable binary on little endian machines
 - Improve: A missing serializer or an incomplete type is a single compile error that names the type and the archive
 - Improve: Serializing an enum known only from an opaque declaration (`enum class E;`) is a compile error instead of skipping its domain validation
+- Improve: Serializing a `std::unique_ptr<T[]>` is a compile error that names the type
+- Improve: Loading a `std::bitset` throws on data with a set bit past its size or a bit string of another length
+- Improve: Loading a boost `flat_set` or `flat_multiset` reserves its memory up front
 - Improve: Compile errors name the types involved for clashing member serializers, clashing or (strict mode) missing enum domains, raw pointers and smart pointers over `VIDE_SMART_PTR_MAX_SIZE`
 - Add: `VIDE_DIAGNOSTIC_COLORS=1` colors the type names in compile errors
 - Improve: Exception messages name types without their default template arguments: `std::vector<int>` instead of `std::vector<int, std::allocator<int> >`
@@ -685,6 +693,10 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Fix: A polymorphic smart pointer keeps its previous value when loading it throws
 - Fix: Objects loaded through a `std::shared_ptr` to a polymorphic base connect their `enable_shared_from_this`
 - Improve: A loaded `std::shared_ptr` object shares one allocation with its control block
+- Fix: Loading a `std::list` past the reserve budget appended to the elements it held instead of replacing them
+- Fix: Archives with `enforce_validation = false` still ran the validators passed to `ar(value, ...)` and `ar.nvp(...)`
+- Fix: A `std::bitset` saved by a text archive where `unsigned long` is 64 bits wide failed to load where it is 32 bits wide
+- Fix: A shared pointer save that threw failed an assertion in debug builds
 - Fix: Saving a container with more elements than `VIDE_SIZE_TYPE` holds throws instead of storing a truncated size
 - Fix: Loading a `std::vector<bool>` reserved only an eighth of the memory it needs up front
 - Fix: With a 64 bit `VIDE_SIZE_TYPE`, or in 32 bit builds, a forged container size could get past the allocation bounds

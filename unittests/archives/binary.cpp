@@ -1,5 +1,3 @@
-//
-
 #include <vide/archives/binary.hpp>
 #include <vide/archives/portable_binary.hpp>
 #include <vide/types/std_vector.hpp>

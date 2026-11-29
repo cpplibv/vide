@@ -1,4 +1,3 @@
-//
 // Expected: cannot reflect the non-public base \[Hidden\] of \[Holder\]
 // Expected: Make the base public
 

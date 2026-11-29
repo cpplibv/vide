@@ -1,7 +1,6 @@
-//
-
 #pragma once
 
+#include <vide/macros.hpp>
 #include <vide/serializer.hpp>
 #include <vide/types/concept_pair_associative_container.hpp>
 
@@ -14,7 +13,7 @@ namespace vide { // ------------------------------------------------------------
 template <class K, class T, class C, class A>
 struct serializer<boost::container::flat_map<K, T, C, A>> {
 	template <class Archive>
-	static void serialize(Archive& ar, boost::container::flat_map<K, T, C, A>& map, std::uint32_t) {
+	VIDE_FORCE_INLINE static void serialize(Archive& ar, boost::container::flat_map<K, T, C, A>& map, std::uint32_t) {
 		if constexpr (Archive::is_output)
 			::vide::implementation_map_save(ar, map);
 		else
@@ -25,7 +24,7 @@ struct serializer<boost::container::flat_map<K, T, C, A>> {
 template <class K, class T, class C, class A>
 struct serializer<boost::container::flat_multimap<K, T, C, A>> {
 	template <class Archive>
-	static void serialize(Archive& ar, boost::container::flat_multimap<K, T, C, A>& map, std::uint32_t) {
+	VIDE_FORCE_INLINE static void serialize(Archive& ar, boost::container::flat_multimap<K, T, C, A>& map, std::uint32_t) {
 		if constexpr (Archive::is_output)
 			::vide::implementation_map_save(ar, map);
 		else

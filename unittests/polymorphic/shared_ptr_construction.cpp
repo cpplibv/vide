@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/memory.hpp>
 #include <vide/types/polymorphic.hpp>
 #include <vide/types/std_tuple.hpp>

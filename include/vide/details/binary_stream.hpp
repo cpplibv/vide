@@ -16,15 +16,18 @@ namespace vide::detail { // ----------------------------------------------------
 // Raw byte access of the binary archives. Straight through the stream buffer on purpose: no sentry per value,
 // and the state and formatting flags of the stream are bypassed. Open file streams with std::ios::binary
 
-[[noreturn]] VIDE_NOINLINE inline void throw_short_write(std::size_t requested, std::streamsize written) {
+template <class = void>
+[[noreturn]] VIDE_NOINLINE void throw_short_write(std::size_t requested, std::streamsize written) {
 	throw Exception("Failed to write " + std::to_string(requested) + " bytes to output stream. Wrote " + std::to_string(written));
 }
 
-[[noreturn]] VIDE_NOINLINE inline void throw_short_read(std::size_t requested, std::streamsize read) {
+template <class = void>
+[[noreturn]] VIDE_NOINLINE void throw_short_read(std::size_t requested, std::streamsize read) {
 	throw Exception("Failed to read " + std::to_string(requested) + " bytes from input stream. Read " + std::to_string(read));
 }
 
-[[noreturn]] VIDE_NOINLINE inline void throw_invalid_bool(std::uint8_t byte, std::streamoff position) {
+template <class = void>
+[[noreturn]] VIDE_NOINLINE void throw_invalid_bool(std::uint8_t byte, std::streamoff position) {
 	throw Exception("Invalid bool value '" + std::to_string(byte) + "' at byte " + std::to_string(position));
 }
 

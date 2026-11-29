@@ -88,6 +88,9 @@ ctest --test-dir build/dev -j 8 --output-on-failure
   serialized through `base_class` shows up there) and that loads mirror saves per type
 - Common headers are compiled standalone too (`VERIFY_INTERFACE_HEADER_SETS`), so they must include what they use
 - Portability (32 bit) tests are disabled
+- Coverage stays near 100%: new code comes with tests for every line and branch it adds, error paths included
+  (`cicd/coverage.sh`). Left uncovered: what only another platform reaches (big endian, a 32 bit `unsigned long`),
+  what only a failing stream or allocation reaches, and defensive fallbacks no input can reach
 - Compile-fail tests: a `.cpp` in `unittests/compile_fail/` with one or more `// Expected: <regex>` lines; the test
   builds it and passes only if every line matches the build output and it holds a single `error:` (`missing_save.cpp`
   -> `test_compile_fail_missing_save`). One failure per file, kept out of the normal build
@@ -101,6 +104,7 @@ ctest --test-dir build/dev -j 8 --output-on-failure
 Target style for new and touched code; older parts don't follow it yet, so don't copy their look.
 
 - Modern, portable C++26; `constexpr` when able
+- No `inline` where it is implied: member functions defined in their class, `constexpr` functions
 - Fields at the top of the class, before functions
 - 1TBS, braces omitted around single-statement bodies
 - Tab indentation; statement continuation lines get two extra tabs, constructor initializer lists only one

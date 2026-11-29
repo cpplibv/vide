@@ -1,32 +1,6 @@
-/*! \file macros.hpp
-    \brief User overridable configuration; define any of these before including vide, or project wide
-    \ingroup Utility */
-/*
-  Copyright (c) 2013-2022, Randolph Voorhies, Shane Grant
-  All rights reserved.
-
-  Redistribution and use in source and binary forms, with or without
-  modification, are permitted provided that the following conditions are met:
-      * Redistributions of source code must retain the above copyright
-        notice, this list of conditions and the following disclaimer.
-      * Redistributions in binary form must reproduce the above copyright
-        notice, this list of conditions and the following disclaimer in the
-        documentation and/or other materials provided with the distribution.
-      * Neither the name of the copyright holder nor the
-        names of its contributors may be used to endorse or promote products
-        derived from this software without specific prior written permission.
-
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
+/// @file
+/// User overridable configuration; define any of these before including vide, or project wide
+/// @ingroup Utility
 
 #pragma once
 
@@ -50,6 +24,17 @@
 #else // clang or gcc
 #   define VIDE_NOINLINE __attribute__ ((noinline))
 #endif
+
+#ifndef VIDE_FORCE_INLINE
+/// Inlined even without optimization: archive plumbing that only forwards or dispatches, one stack frame less per
+/// value in debug builds, and fewer symbols. Kept off every serializer<T>::serialize on purpose: a recursive type
+/// would close a cycle of forced inlines, a compile error. Define it empty to debug the plumbing itself
+#   if defined(_MSC_VER) && !defined(__clang__)
+#       define VIDE_FORCE_INLINE __forceinline
+#   else // clang or gcc
+#       define VIDE_FORCE_INLINE __attribute__ ((always_inline))
+#   endif
+#endif // VIDE_FORCE_INLINE
 
 #ifndef VIDE_SIZE_TYPE
 /// Stored type of container sizes. Fixed width on purpose: std::size_t differs between 32 and 64 bit, the data

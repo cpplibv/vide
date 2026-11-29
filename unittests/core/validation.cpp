@@ -1,10 +1,10 @@
-//
-
 #include <vide/archives/proxy_archive.hpp>
 #include <vide/types/memory.hpp>
 #include <vide/types/std_optional.hpp>
 #include <vide/types/std_vector.hpp>
+#include <vide/vide.hpp>
 
+#include <cstddef>
 #include <initializer_list>
 #include <memory>
 #include <optional>
@@ -28,6 +28,35 @@ struct NonValidatingProxy : vide::ProxyArchive<NonValidatingProxy<Ar>, Ar> {
 	explicit NonValidatingProxy(Stream& stream) :
 		vide::ProxyArchive<NonValidatingProxy<Ar>, Ar>(ar),
 		ar(stream) {}
+};
+
+/// A custom archive pair, not a proxy, opting out of enforce_validation: stores ints in a vector
+struct UnenforcedOutput : vide::OutputArchive<UnenforcedOutput, vide::BinaryArchive> {
+	static constexpr bool enforce_validation = false;
+	std::vector<int> values;
+
+	using OutputArchive::process_as;
+
+	template <class As>
+	void process_as(As&, const int& value) {
+		values.push_back(value);
+	}
+};
+
+struct UnenforcedInput : vide::InputArchive<UnenforcedInput, vide::BinaryArchive> {
+	static constexpr bool enforce_validation = false;
+	std::vector<int> values;
+	std::size_t next = 0;
+
+	explicit UnenforcedInput(std::vector<int> values) :
+		values(std::move(values)) {}
+
+	using InputArchive::process_as;
+
+	template <class As>
+	void process_as(As&, int& value) {
+		value = values.at(next++);
+	}
 };
 
 struct is_odd {
@@ -204,6 +233,20 @@ TEST_CASE_TEMPLATE("validators", Ar, VIDE_ALL_ARCHIVES) {
 		CHECK(accepts<Unenforced>(42, is_odd{}, vide::notnull));
 	}
 
+	SUBCASE("verify() passes on success") {
+		std::ostringstream os;
+		{
+			typename Ar::output ar(os);
+			ar(0);
+			CHECK_NOTHROW(ar.verify(true, "Reason"));
+		}
+		std::istringstream is(os.str());
+		{
+			typename Ar::input ar(is);
+			CHECK_NOTHROW(ar.verify(true, "Reason"));
+		}
+	}
+
 	SUBCASE("verify() throws on failure") {
 		std::ostringstream os;
 		{
@@ -217,4 +260,21 @@ TEST_CASE_TEMPLATE("validators", Ar, VIDE_ALL_ARCHIVES) {
 			CHECK_THROWS_AS(ar.verify(false, "Reason"), vide::Exception);
 		}
 	}
+}
+
+TEST_CASE("custom archives opting out of enforce_validation ignore validators") {
+	UnenforcedOutput output;
+	output(42, is_odd{});
+	output.nvp("named", 44, is_odd{}, vide::notnull);
+	CHECK_NOTHROW(output.verify(false, "Reason"));
+	CHECK_EQ(output.values, std::vector<int>{42, 44});
+
+	UnenforcedInput input(output.values);
+	int unnamed = 0;
+	int named = 0;
+	input(unnamed, is_odd{});
+	input.nvp("named", named, is_odd{}, vide::notnull);
+	CHECK_NOTHROW(input.verify(false, "Reason"));
+	CHECK_EQ(unnamed, 42);
+	CHECK_EQ(named, 44);
 }

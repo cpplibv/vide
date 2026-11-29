@@ -1,5 +1,3 @@
-//
-
 #pragma once
 
 #include <vide/smart_ptr_traits.hpp>

@@ -13,7 +13,7 @@ struct MapItem {
 	Value& value;
 
 	template <class Archive>
-	inline void VIDE_FUNCTION_NAME_SERIALIZE(Archive& ar) {
+	void VIDE_FUNCTION_NAME_SERIALIZE(Archive& ar) {
 		ar.nvp("key", key);
 		ar.nvp("value", value);
 	}

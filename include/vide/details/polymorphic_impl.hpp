@@ -1,5 +1,3 @@
-//
-
 #pragma once
 
 #include <vide/access.hpp>
@@ -153,18 +151,21 @@ constexpr inline PolymorphicBaseCast base_cast{&typeid(Base), &upcast<T, Base>, 
 template <class T>
 consteval auto makeCasts() {
 	static constexpr auto bases = std::define_static_array(castableBases(^^T));
-	return []<std::size_t... I>(std::index_sequence<I...>) {
-		return std::array<PolymorphicBaseCast, sizeof...(I)>{base_cast<T, typename [:bases[I]:]>...};
-	}(std::make_index_sequence<bases.size()>());
+	std::array<PolymorphicBaseCast, bases.size()> casts;
+	[[maybe_unused]] std::size_t index = 0; // Unused without bases to cast to
+	template for (constexpr std::meta::info base : bases)
+		casts[index++] = base_cast<T, typename [:base:]>;
+	return casts;
 }
 
 template <class T>
 consteval auto makeAmbiguous() {
 	static constexpr auto bases = std::define_static_array(ambiguousBases(^^T));
-	return []<std::size_t... I>(std::index_sequence<I...>) {
-		return std::array<AmbiguousPolymorphicBase, sizeof...(I)>{
-				AmbiguousPolymorphicBase{&typeid(typename [:bases[I].type:]), bases[I].subobjects}...};
-	}(std::make_index_sequence<bases.size()>());
+	std::array<AmbiguousPolymorphicBase, bases.size()> ambiguous;
+	[[maybe_unused]] std::size_t index = 0; // Unused without ambiguous bases
+	template for (constexpr Node base : bases)
+		ambiguous[index++] = {&typeid(typename [:base.type:]), base.subobjects};
+	return ambiguous;
 }
 
 template <class T>
@@ -180,7 +181,7 @@ constexpr inline PolymorphicBases polymorphic_bases{
 		&typeid(T), polymorphic_bases_detail::casts<T>, polymorphic_bases_detail::ambiguous<T>};
 
 /// Cast from the type of bases to base; nullptr for the type itself. Throws for a base it cannot pass through
-// Template and VIDE_NOINLINE solely for compile time
+// Template and VIDE_NOINLINE only to improve compile time
 template <class = void>
 VIDE_NOINLINE const PolymorphicBaseCast* findPolymorphicBase(const PolymorphicBases& bases, const std::type_info& base, const char* loadSave) {
 	if (base == *bases.type)
@@ -267,12 +268,11 @@ constexpr inline const char* polymorphic_name = [] {
 	}
 }();
 
-/// Combines the hashes of an (archive, key) pair
+/// Hash of an (archive, key) pair
 struct ArchiveKeyHash {
 	template <class Key>
 	std::size_t operator()(const std::pair<std::type_index, Key>& key) const noexcept {
-		const std::size_t archive = std::hash<std::type_index>{}(key.first);
-		return archive ^ (std::hash<Key>{}(key.second) + (archive << 6) + (archive >> 2));
+		return util::hash_combine(std::hash<std::type_index>{}(key.first), key.second);
 	}
 };
 
@@ -292,7 +292,7 @@ struct PolymorphicRegistry {
 		return registry;
 	}
 
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE static void addName(std::string_view name, std::type_index type) {
 		auto& registry = instance();
@@ -302,7 +302,7 @@ struct PolymorphicRegistry {
 	}
 
 	/// Adds the serializers of type for archive; an existing entry is kept
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE static void addOutput(std::type_index archive, std::type_index type, std::string_view name, polymorphic_detail::OutputSerializers serializers) {
 		addName(name, type);
@@ -310,7 +310,7 @@ struct PolymorphicRegistry {
 	}
 
 	/// Adds the serializers of type, called name, for archive; an existing entry is kept
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE static void addInput(std::type_index archive, std::type_index type, std::string_view name, polymorphic_detail::InputSerializers serializers) {
 		addName(name, type);
@@ -318,7 +318,7 @@ struct PolymorphicRegistry {
 	}
 
 	/// Throws when two types are registered under name: data saved as one would load as the other
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE static void checkUniqueName(std::string_view name) {
 		const auto& registry = instance();

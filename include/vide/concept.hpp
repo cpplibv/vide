@@ -1,9 +1,7 @@
-// Created by Vader on 2022.02.14.
-
 #pragma once
 
-#include <concepts>
 #include <meta>
+#include <type_traits>
 
 
 namespace vide {
@@ -11,7 +9,7 @@ namespace vide {
 // -------------------------------------------------------------------------------------------------
 
 template <typename T>
-concept arithmetic = std::is_arithmetic_v<T>;
+concept Arithmetic = std::is_arithmetic_v<T>;
 
 template <typename T>
 concept Void = std::is_void_v<T>;

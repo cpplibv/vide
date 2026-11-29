@@ -1,5 +1,3 @@
-//
-
 #pragma once
 
 #include <vide/access.hpp>
@@ -65,7 +63,9 @@ template <class T, class D>
 struct serializer<std::unique_ptr<T, D>> {
 	template <class Archive>
 	static void serialize(Archive& ar, std::unique_ptr<T, D>& var, std::uint32_t) {
-		if constexpr (Archive::is_output) {
+		if constexpr (std::is_array_v<T>) {
+			static_assert(false, detail::unique_ptr_array_message<T, D>());
+		} else if constexpr (Archive::is_output) {
 			// One bool of metadata: whether the pointer is null
 			ar.nvp("valid", var != nullptr);
 			if (var == nullptr)

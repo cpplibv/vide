@@ -1,5 +1,3 @@
-//
-
 // The configuration of this test alone: defined ahead of every vide header
 #include <cstdint>
 #define VIDE_SIZE_TYPE std::uint64_t

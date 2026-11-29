@@ -89,23 +89,23 @@ public:
 	using OutputArchive::process_as;
 
 	template <class As, class Size>
-	inline void process_as(As& as, const SizeTag<Size>& tag) {
+	VIDE_FORCE_INLINE void process_as(As& as, const SizeTag<Size>& tag) {
 		as.process_as(as, tag.size);
 	}
 
 	template <class As>
-	inline void process_as(As&, const bool value) {
+	VIDE_FORCE_INLINE void process_as(As&, const bool value) {
 		writer.writeBool(value);
 	}
 
 	template <class As, binary_serializable_type T>
-	inline void process_as(As&, const T& value) {
+	VIDE_FORCE_INLINE void process_as(As&, const T& value) {
 		detail::check_portable_value<T>();
 		write<sizeof(T)>(std::addressof(value), 1);
 	}
 
 	template <class As, std::size_t ElementSize>
-	inline void process_as(As&, const BinaryData<ElementSize>& tag) {
+	VIDE_FORCE_INLINE void process_as(As&, const BinaryData<ElementSize>& tag) {
 		write<ElementSize>(tag.data, tag.size);
 	}
 };
@@ -124,7 +124,7 @@ public:
 	}
 
 	/// Bytes left unread in the input, see validate_read_size()
-	[[nodiscard]] inline std::size_t unread_bytes() const {
+	[[nodiscard]] std::size_t unread_bytes() const {
 		return reader.remaining();
 	}
 
@@ -140,23 +140,23 @@ public:
 	using InputArchive::process_as;
 
 	template <class As, class Size>
-	inline void process_as(As& as, SizeTag<Size>& tag) {
+	VIDE_FORCE_INLINE void process_as(As& as, SizeTag<Size>& tag) {
 		as.process_as(as, tag.size);
 	}
 
 	template <class As>
-	inline void process_as(As&, bool& value) {
+	VIDE_FORCE_INLINE void process_as(As&, bool& value) {
 		value = reader.readBool();
 	}
 
 	template <class As, binary_serializable_type T>
-	inline void process_as(As&, T& value) {
+	VIDE_FORCE_INLINE void process_as(As&, T& value) {
 		detail::check_portable_value<T>();
 		read<sizeof(T)>(std::addressof(value), 1);
 	}
 
 	template <class As, std::size_t ElementSize>
-	inline void process_as(As&, BinaryData<ElementSize>& tag) {
+	VIDE_FORCE_INLINE void process_as(As&, BinaryData<ElementSize>& tag) {
 		read<ElementSize>(tag.data, tag.size);
 	}
 };

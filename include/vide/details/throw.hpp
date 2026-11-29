@@ -13,7 +13,7 @@
 namespace vide::detail { // ------------------------------------------------------------------------
 
 // Error paths of templates call these: one call per instantiation instead of a copy of the throw, and of
-// any message building, in each. Templates solely for compile time: an unused body costs nothing
+// any message building, in each. Templates only to improve compile time: an unused body costs nothing
 
 template <class = void>
 [[noreturn]] VIDE_NOINLINE void throw_exception(const char* message) {

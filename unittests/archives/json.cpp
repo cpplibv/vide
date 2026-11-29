@@ -1,5 +1,3 @@
-//
-
 #include <vide/archives/json.hpp>
 #include <vide/types/std_string.hpp>
 #include <vide/types/std_vector.hpp>
@@ -297,5 +295,11 @@ TEST_CASE("json errors") {
 
 	SUBCASE("size_tag() after another value of its node") {
 		CHECK_THROWS_WITH_AS((std::ignore = save<JSONArchives>(LateSizeTag{})), "JSON archives need ar.size_tag() before any other value of its node.", vide::Exception);
+	}
+	SUBCASE("misuse caught by an assertion of RapidJSON") { // A vide::Exception like any other
+		std::ostringstream os;
+		CHECK_THROWS_WITH_AS(vide::JSONOutputArchive(os, {.indent_char = 'x'}), "rapidjson internal assertion failure: "
+				"indentChar == ' ' || indentChar == '\\t' || indentChar == '\\n' || indentChar == '\\r'", vide::RapidJSONException);
+		CHECK_THROWS_AS(vide::JSONOutputArchive(os, {.indent_char = 'x'}), vide::Exception);
 	}
 }

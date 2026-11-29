@@ -1,5 +1,3 @@
-//
-
 #include <vide/exception.hpp>
 #include <vide/types/std_tuple.hpp>
 #include <vide/types/std_vector.hpp>
@@ -46,6 +44,19 @@ TEST_CASE_TEMPLATE("std::vector", Ar, VIDE_ALL_ARCHIVES) {
 
 	SUBCASE("past the reserve budget") {
 		check_roundtrip<Ar, StructBulky>(random_container<std::vector<StructBulky>>(gen, element_count));
+	}
+
+	SUBCASE("into a non-empty container") {
+		check_load_over<Ar>(random_container<std::vector<int>>(gen, element_count), random_container<std::vector<int>>(gen, 3));
+		check_load_over<Ar>(random_container<std::vector<int>>(gen, 3), random_container<std::vector<int>>(gen, element_count));
+		check_load_over<Ar, StructBulky>(random_container<std::vector<StructBulky>>(gen, element_count), random_container<std::vector<StructBulky>>(gen, 3));
+	}
+
+	SUBCASE("bool into a non-empty container") {
+		check_load_over<Ar>(random_container<std::vector<bool>>(gen, element_count), random_container<std::vector<bool>>(gen, 3));
+		check_load_over<Ar>(random_container<std::vector<bool>>(gen, 3), random_container<std::vector<bool>>(gen, element_count));
+		check_load_over<Ar>(std::tuple{ReserveBudgetSpender{}, random_container<std::vector<bool>>(gen, element_count)},
+				std::tuple{ReserveBudgetSpender{}, random_container<std::vector<bool>>(gen, 3)});
 	}
 
 	SUBCASE("empty") {

@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/std_complex.hpp>
 
 #include <complex>

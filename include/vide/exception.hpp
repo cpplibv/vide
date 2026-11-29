@@ -7,7 +7,7 @@ namespace vide {
 
 // -------------------------------------------------------------------------------------------------
 
-/// An exception class thrown when things go wrong at runtime
+/// Base of every exception vide throws: malformed or forged input, failed validation, unregistered types
 /// @ingroup Utility
 struct Exception : public std::runtime_error {
 	using std::runtime_error::runtime_error;

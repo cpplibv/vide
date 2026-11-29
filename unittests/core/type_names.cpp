@@ -1,5 +1,3 @@
-//
-
 #include <vide/details/util.hpp>
 
 #include <typeinfo>

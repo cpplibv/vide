@@ -1,5 +1,3 @@
-//
-
 #include <vide/exception.hpp>
 #include <vide/types/std_valarray.hpp>
 
@@ -41,6 +39,14 @@ void check_valarray_roundtrip(const std::valarray<T>& values) {
 	check_once_each<Instrumented...>(calls, values);
 }
 
+template <typename Ar, typename... Instrumented, typename T>
+void check_valarray_load_over(const std::valarray<T>& values, std::valarray<T> previous) {
+	const CallLog calls;
+	load_into<Ar>(save<Ar>(values), previous);
+	CHECK(same_elements(previous, values));
+	check_once_each<Instrumented...>(calls, values);
+}
+
 TEST_CASE_TEMPLATE("std::valarray", Ar, VIDE_ALL_ARCHIVES) {
 	auto gen = test_rng();
 
@@ -56,6 +62,12 @@ TEST_CASE_TEMPLATE("std::valarray", Ar, VIDE_ALL_ARCHIVES) {
 
 	SUBCASE("past the reserve budget") {
 		check_valarray_roundtrip<Ar, StructBulky>(random_valarray<StructBulky>(gen));
+	}
+
+	SUBCASE("into a non-empty valarray") {
+		check_valarray_load_over<Ar>(random_valarray<int>(gen), std::valarray<int>(7, 3));
+		check_valarray_load_over<Ar>(std::valarray<int>(7, 3), random_valarray<int>(gen));
+		check_valarray_load_over<Ar, StructBulky>(random_valarray<StructBulky>(gen), std::valarray<StructBulky>(StructBulky{1, 2}, 3));
 	}
 
 	SUBCASE("empty") {

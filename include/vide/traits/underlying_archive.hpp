@@ -1,6 +1,6 @@
-// Created by Vader on 2022.02.17..
-
 #pragma once
+
+#include <vide/macros.hpp>
 
 
 namespace vide {
@@ -26,7 +26,7 @@ template <typename Ar>
 using underlying_archive_t = typename underlying_archive<Ar>::type;
 
 template <typename Ar>
-[[nodiscard]] constexpr inline auto& to_underlying_ar(Ar& ar) noexcept {
+[[nodiscard]] VIDE_FORCE_INLINE constexpr auto& to_underlying_ar(Ar& ar) noexcept {
 	if constexpr (Ar::is_proxy)
 		return ar.underlying();
 	else

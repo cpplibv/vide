@@ -1,4 +1,3 @@
-//
 // Expected: cannot register the polymorphic type \[Shape\]: no archive is registered yet
 // Expected: Include the archive headers before VIDE_REGISTER_TYPE
 

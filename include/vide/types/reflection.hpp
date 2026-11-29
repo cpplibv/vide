@@ -3,15 +3,16 @@
 #include <vide/access.hpp>
 #include <vide/concept.hpp>
 #include <vide/details/diagnostic.hpp>
+#include <vide/exception.hpp>
 #include <vide/macros.hpp>
 #include <vide/serializer.hpp>
 
-#include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <meta>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 
@@ -24,21 +25,10 @@ constexpr inline reflect_t reflect;
 
 namespace detail {
 
-template <std::size_t N>
-consteval std::array<int, N> make_index_array() {
-	std::array<int, N> indices;
-	for (std::size_t i = 0; i < N; ++i)
-		indices[i] = static_cast<int>(i);
-	return indices;
-}
-
+/// Class types only: an annotated enum would clash with the enum serializer, a union would save every member
 template <class T>
 consteval bool has_reflect_annotation() {
-	if (!std::meta::is_class_type(^^T))
-		return false;
-	return std::ranges::any_of(annotations_of(^^T), [](std::meta::info annotation) {
-		return remove_const(type_of(annotation)) == ^^reflect_t;
-	});
+	return std::meta::is_class_type(^^T) && !annotations_of_with_type(^^T, ^^reflect_t).empty();
 }
 
 /// Annotations of member that can validate it. Tested against the member type: a validator constrained to
@@ -50,6 +40,13 @@ consteval std::vector<std::meta::info> validators_of(std::meta::info member) {
 		if (is_invocable_type(add_lvalue_reference(type_of(annotation)), {member_ref}))
 			validators.push_back(annotation);
 	return validators;
+}
+
+/// A loaded value the bit-field cannot hold: it would be truncated
+// Template and VIDE_NOINLINE only to improve compile time
+template <class = void>
+[[noreturn]] VIDE_NOINLINE void throw_bit_field_overflow(std::string_view name, std::size_t width) {
+	throw Exception("Loaded value of the bit-field '" + std::string(name) + "' does not fit its " + std::to_string(width) + " bits.");
 }
 
 /// ar.base_class() reaches the base through a static_cast from outside the class, so access applies
@@ -88,11 +85,24 @@ struct serializer<T> : copy_class_version_of<T> {
 		static constexpr auto members = define_static_array(nonstatic_data_members_of(^^T, std::meta::access_context::unchecked()));
 		template for (constexpr std::meta::info member : members) {
 			static constexpr auto validators = define_static_array(detail::validators_of(member));
+			static constexpr auto name = identifier_of(member);
 
 			// An index pack on purpose: the validators array itself cannot be spliced as a pack
 			[[maybe_unused]] // GCC 16.2 false positive: unused pack with splice
-			static constexpr auto [...validatorsIndices] = detail::make_index_array<validators.size()>();
-			ar.nvp(identifier_of(member).data(), var.[:member:], [:constant_of(validators[validatorsIndices]):]...);
+			static constexpr auto [...validatorsIndices] = std::make_index_sequence<validators.size()>();
+
+			if constexpr (is_bit_field(member)) {
+				// No reference binds to a bit-field: serialized through a copy
+				typename [:type_of(member):] value = var.[:member:];
+				ar.nvp(name.data(), value, [:constant_of(validators[validatorsIndices]):]...);
+				if constexpr (Archive::is_input) {
+					var.[:member:] = value;
+					if (var.[:member:] != value)
+						detail::throw_bit_field_overflow(name, bit_size_of(member));
+				}
+			} else {
+				ar.nvp(name.data(), var.[:member:], [:constant_of(validators[validatorsIndices]):]...);
+			}
 		}
 	}
 };

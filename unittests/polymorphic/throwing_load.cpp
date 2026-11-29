@@ -1,5 +1,3 @@
-//
-
 #include <vide/exception.hpp>
 #include <vide/types/memory.hpp>
 #include <vide/types/polymorphic.hpp>

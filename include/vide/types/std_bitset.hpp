@@ -1,66 +1,54 @@
-/*! \file std_bitset.hpp
-    \brief Support for types found in \<bitset\>
-    \ingroup STLSupport */
-/*
-  Copyright (c) 2013-2022, Randolph Voorhies, Shane Grant
-  All rights reserved.
-
-  Redistribution and use in source and binary forms, with or without
-  modification, are permitted provided that the following conditions are met:
-      * Redistributions of source code must retain the above copyright
-        notice, this list of conditions and the following disclaimer.
-      * Redistributions in binary form must reproduce the above copyright
-        notice, this list of conditions and the following disclaimer in the
-        documentation and/or other materials provided with the distribution.
-      * Neither the name of the copyright holder nor the
-        names of its contributors may be used to endorse or promote products
-        derived from this software without specific prior written permission.
-
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
+/// @file
+/// std::bitset serializer
+/// @ingroup STLSupport
 
 #pragma once
 
 #include <vide/details/throw.hpp>
+#include <vide/serializer.hpp>
 #include <vide/types/enum.hpp>
 #include <vide/types/std_string.hpp>
-#include <vide/serializer.hpp>
 
-#include <cstdint>
+#include <algorithm>
 #include <bitset>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <string>
 
 
 namespace vide { // --------------------------------------------------------------------------------
 
 namespace bitset_detail {
 
-//! The type the bitset is encoded with
-/*! @internal */
-enum class [[=vide::enumerators]] type : uint8_t {
+/// Stored encoding of a bitset; the values are part of the data
+enum class [[=vide::enumerators]] type : std::uint8_t {
 	ulong = 0,
 	ullong = 1,
 	string = 2,
 	bits = 3,
 };
 
+constexpr inline std::size_t ulong_bits = std::numeric_limits<unsigned long>::digits;
+constexpr inline std::size_t ullong_bits = std::numeric_limits<unsigned long long>::digits;
+
+/// bitset<N> from a stored ulong or ullong. Throws for a bit past N: the value is not one a bitset<N> saved
+template <std::size_t N>
+[[nodiscard]] std::bitset<N> from_integer(unsigned long long value) {
+	if constexpr (N < ullong_bits)
+		if (value >> N != 0)
+			detail::throw_exception("Invalid bitset data: a set bit past the size of the bitset");
+	return std::bitset<N>(value);
+}
+
 } // namespace bitset_detail -----------------------------------------------------------------------
 
-template <size_t N>
+template <std::size_t N>
 struct serializer<std::bitset<N>> {
 	template <class Archive>
 	static void serialize(Archive& ar, std::bitset<N>& bits, std::uint32_t) {
 		if constexpr (Archive::is_output) {
-			if constexpr (Archive::template supports_binary<std::uint32_t>) {
-				// Binary archives: packed bits
+			if constexpr (Archive::is_binary_archive) {
 				ar.nvp("type", bitset_detail::type::bits);
 
 				// 8 bits per chunk, bits[0] is 0x80 of the first one
@@ -81,52 +69,40 @@ struct serializer<std::bitset<N>> {
 				// A partial last chunk
 				if (mask != 0x80)
 					ar(chunk);
+
+			} else if ((bits >> bitset_detail::ulong_bits).none()) {
+				// Text archives: the narrowest representation that holds the bits. The width of unsigned long is
+				// the platform's; loading accepts either, both are read as unsigned long long
+				ar.nvp("type", bitset_detail::type::ulong);
+				ar.nvp("data", bits.to_ulong());
+			} else if ((bits >> bitset_detail::ullong_bits).none()) {
+				ar.nvp("type", bitset_detail::type::ullong);
+				ar.nvp("data", bits.to_ullong());
 			} else {
-				// Text archives: the narrowest representation that holds the bits
-				try {
-					auto const b = bits.to_ulong();
-					ar.nvp("type", bitset_detail::type::ulong);
-					ar.nvp("data", b);
-				} catch (const std::overflow_error&) {
-					try {
-						auto const b = bits.to_ullong();
-						ar.nvp("type", bitset_detail::type::ullong);
-						ar.nvp("data", b);
-					} catch (const std::overflow_error&) {
-						ar.nvp("type", bitset_detail::type::string);
-						ar.nvp("data", bits.to_string());
-					}
-				}
+				ar.nvp("type", bitset_detail::type::string);
+				ar.nvp("data", bits.to_string());
 			}
 
 		} else { // Archive::is_input ---
-			bitset_detail::type t;
-			ar.nvp("type", t);
+			bitset_detail::type type;
+			ar.nvp("type", type);
 
 			// No default: the enum domain rejects any other type
-			switch (t) {
-			case bitset_detail::type::ulong: {
-				unsigned long b;
-				ar.nvp("data", b);
-				bits = std::bitset<N>(b);
-				break;
-			}
-
+			switch (type) {
+			case bitset_detail::type::ulong: [[fallthrough]];
 			case bitset_detail::type::ullong: {
-				unsigned long long b;
-				ar.nvp("data", b);
-				bits = std::bitset<N>(b);
+				unsigned long long value;
+				ar.nvp("data", value);
+				bits = bitset_detail::from_integer<N>(value);
 				break;
 			}
 
 			case bitset_detail::type::string: {
-				std::string b;
-				ar.nvp("data", b);
-				try {
-					bits = std::bitset<N>(b);
-				} catch (const std::invalid_argument&) {
+				std::string text;
+				ar.nvp("data", text);
+				if (text.size() != N || !std::ranges::all_of(text, [](char c) { return c == '0' || c == '1'; }))
 					detail::throw_exception("Invalid bitset data string");
-				}
+				bits = std::bitset<N>(text);
 				break;
 			}
 
@@ -143,7 +119,7 @@ struct serializer<std::bitset<N>> {
 					}
 
 					if (chunk & mask)
-						bits[i] = 1;
+						bits[i] = true;
 
 					mask = static_cast<std::uint8_t>(mask >> 1);
 				}

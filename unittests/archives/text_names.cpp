@@ -1,5 +1,3 @@
-//
-
 #include <vide/archives/json.hpp>
 #include <vide/archives/xml.hpp>
 #include <vide/base_class.hpp>

@@ -15,22 +15,17 @@
 
 namespace vide { // --------------------------------------------------------------------------------
 
-//! A class that can be made a friend to give vide access to non public functions
-/*! If you desire non-public serialization functions within a class, vide can only
-	access these if you declare vide::access a friend.
-
-	@code{.cpp}
-	class MyClass {
-	private:
-		friend class vide::access; // gives access to the private serialize
-
-		template <class Archive>
-		void serialize(Archive& ar) {
-			// some code
-		}
-	};
-	@endcode
-	@ingroup Access */
+/// Gives vide access to private serialization functions and constructors, as a friend:
+///
+/// @code{.cpp}
+/// class MyClass {
+/// 	friend class vide::access;
+///
+/// 	template <class Archive>
+/// 	void serialize(Archive& ar) { ... }
+/// };
+/// @endcode
+/// @ingroup Access
 struct access {
 	template <class T>
 	static constexpr bool has_static_member_class_version = requires {
@@ -169,7 +164,7 @@ struct access {
 	/// Calls the member shape of T: serialize, save/load, save_minimal/load_minimal or
 	/// serialize_minimal, each with or without the version parameter
 	template <class Archive, class T>
-	static void serialize_members(Archive& ar, T& var, std::uint32_t version) {
+	VIDE_FORCE_INLINE static void serialize_members(Archive& ar, T& var, std::uint32_t version) {
 		if constexpr (count_member_shapes<Archive, T> > 1) {
 			static_assert(false, ambiguous_member_shapes_message<Archive, T>());
 		} else if constexpr (has_member_serialize<Archive, T>) {
@@ -207,16 +202,16 @@ struct access {
 		}
 	}
 
-	// Used for placement new
+	/// Placement new at ptr, private constructors included
 	template <class T, class... Args>
-	static constexpr inline void construct(T*& ptr, Args&&... args) {
+	static constexpr void construct(T*& ptr, Args&&... args) {
 		new(ptr) T(std::forward<Args>(args)...);
 	}
 
-	// Used for non-placement new with a default constructor
+	/// New, value initialized T; private default constructors included
 	template <class T>
 			requires requires { T(); }
-	[[nodiscard]] static constexpr inline T* construct() {
+	[[nodiscard]] static constexpr T* construct() {
 		return new T();
 	}
 };

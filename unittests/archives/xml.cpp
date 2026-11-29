@@ -1,5 +1,3 @@
-//
-
 #include <vide/archives/xml.hpp>
 #include <vide/types/std_string.hpp>
 #include <vide/types/std_vector.hpp>

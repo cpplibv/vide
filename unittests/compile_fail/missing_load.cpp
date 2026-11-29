@@ -1,4 +1,3 @@
-//
 // Expected: could not find a serializer for \[NoSerializer\] with archive \[vide::BinaryInputArchive\]
 
 #include <vide/archives/binary.hpp>

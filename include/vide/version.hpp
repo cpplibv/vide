@@ -1,5 +1,3 @@
-//
-
 #pragma once
 
 /// The major version

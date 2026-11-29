@@ -1,5 +1,3 @@
-//
-
 #pragma once
 
 #include <source_location>
@@ -31,5 +29,17 @@ void check_roundtrip(const T& value, std::source_location location = std::source
 	const CallLog calls;
 	const T loaded = roundtrip<Ar>(value);
 	CHECK_EQ(loaded, value);
+	check_once_each<Instrumented...>(calls, value);
+}
+
+/// Loads value over previous, an object holding other data: the loaded value must equal value, nothing of previous
+/// may survive (a container replaces its elements, it does not append to them), and every instrumented object of value
+/// must have run its own save and load exactly once
+template <typename Ar, typename... Instrumented, typename T>
+void check_load_over(const T& value, T previous, std::source_location location = std::source_location::current()) {
+	INFO("check_load_over at ", std::string(location.file_name()), ":", location.line());
+	const CallLog calls;
+	load_into<Ar>(save<Ar>(value), previous);
+	CHECK_EQ(previous, value);
 	check_once_each<Instrumented...>(calls, value);
 }

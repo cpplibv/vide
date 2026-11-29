@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/std_queue.hpp>
 
 #include <cstddef>

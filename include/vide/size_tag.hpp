@@ -20,7 +20,7 @@ struct SizeTag {
 
 namespace detail {
 
-// Template and VIDE_NOINLINE solely for compile time
+// Template and VIDE_NOINLINE only to improve compile time
 template <class = void>
 [[noreturn]] VIDE_NOINLINE void throw_size_overflow(std::uint64_t size, std::uint64_t maximum) {
 	throw Exception("Container size " + std::to_string(size) + " exceeds the maximum of the archive size type " + std::to_string(maximum) + ".");

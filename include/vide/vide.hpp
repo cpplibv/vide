@@ -122,18 +122,18 @@ public:
 	using size_type = vide::size_type;
 
 public:
-	inline OutputArchive() = default;
+	OutputArchive() = default;
 	OutputArchive(const OutputArchive&) = delete;
 	OutputArchive& operator=(const OutputArchive&) & = delete;
-	inline OutputArchive(OutputArchive&&) noexcept = default;
-	inline OutputArchive& operator=(OutputArchive&&) & noexcept = default;
+	OutputArchive(OutputArchive&&) noexcept = default;
+	OutputArchive& operator=(OutputArchive&&) & noexcept = default;
 
 public:
 	/// Serializes an unnamed value; chainable: ar(a)(b)(c)
 	template <typename T, typename... Validators>
-	inline ArchiveType& operator()(T&& var, const Validators&... validators) {
+	ArchiveType& operator()(T&& var, const Validators&... validators) {
 		auto& self = static_cast<ArchiveType&>(*this);
-		if constexpr (enforce_validation)
+		if constexpr (ArchiveType::enforce_validation)
 			(validators(var), ...); // Output archive check before save
 		self.process_as(self, var);
 		return self;
@@ -141,9 +141,9 @@ public:
 
 	/// Serializes a named value; binary archives ignore the name
 	template <typename T, typename... Validators>
-	inline ArchiveType& nvp(const char* name, T&& var, const Validators&... validators) {
+	ArchiveType& nvp(const char* name, T&& var, const Validators&... validators) {
 		auto& self = static_cast<ArchiveType&>(*this);
-		if constexpr (enforce_validation)
+		if constexpr (ArchiveType::enforce_validation)
 			(validators(var), ...); // Output archive check before save
 		self.setNextName(name);
 		self.process_as(self, var);
@@ -152,7 +152,7 @@ public:
 
 	/// Serializes the Base subobject of derivedThis
 	template <typename Base, typename Derived>
-	inline ArchiveType& base_class(const Derived* derivedThis) {
+	ArchiveType& base_class(const Derived* derivedThis) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		self.process_as(self, BaseClass<Base>(derivedThis));
 		return self;
@@ -160,7 +160,7 @@ public:
 
 	/// Serializes the virtual Base subobject of derivedThis, once per object
 	template <typename Base, typename Derived>
-	inline ArchiveType& virtual_base_class(const Derived* derivedThis) {
+	ArchiveType& virtual_base_class(const Derived* derivedThis) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		self.process_as(self, VirtualBaseClass<Base>(derivedThis));
 		return self;
@@ -168,7 +168,7 @@ public:
 
 	/// Serializes var at the next serializeDeferments() instead of here. A saved rvalue is copied until then
 	template <typename T>
-	inline ArchiveType& defer(T&& var) {
+	ArchiveType& defer(T&& var) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		self.process_as(self, DeferredData<T>{std::forward<T>(var)});
 		return self;
@@ -176,7 +176,7 @@ public:
 
 	/// Serializes size elements starting at data as one block of raw memory
 	template <binary_serializable_type T>
-	inline ArchiveType& binary_data(const T* data, std::size_t size) requires is_binary_archive {
+	ArchiveType& binary_data(const T* data, std::size_t size) requires is_binary_archive {
 		auto& self = static_cast<ArchiveType&>(*this);
 		self.process_as(self, BinaryData<sizeof(T)>{const_cast<T*>(data), size});
 		return self;
@@ -184,26 +184,26 @@ public:
 
 	/// No-op: only loading has data to skip
 	template <typename T, typename... Validators>
-	inline ArchiveType& ignore(const Validators&...) {
+	ArchiveType& ignore(const Validators&...) {
 		return static_cast<ArchiveType&>(*this);
 	}
 
 	/// No-op: only loading has data to skip
 	template <typename T, typename... Validators>
-	inline ArchiveType& nvp_ignore(const char* name, const Validators&...) {
+	ArchiveType& nvp_ignore(const char* name, const Validators&...) {
 		(void) name;
 		return static_cast<ArchiveType&>(*this);
 	}
 
 	/// Serializes the number of elements of a container, ahead of the elements.
 	/// Throws when size does not fit size_type
-	inline ArchiveType& size_tag(std::uint64_t size) {
+	ArchiveType& size_tag(std::uint64_t size) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		self.process_as(self, SizeTag<size_type>{detail::checked_size<size_type>(size)});
 		return self;
 	}
 
-	inline void verify(bool pass, std::string_view message) const {
+	void verify(bool pass, std::string_view message) const {
 		if constexpr (ArchiveType::enforce_validation)
 			if (!pass)
 				detail::throw_validation_failed(message);
@@ -213,7 +213,7 @@ public:
 	// Archives intercept types with more specialized process_as overloads, everything else ends up here.
 	// As is the archive the serializers see: the archive itself or a proxy over it
 	template <class As, class T>
-	inline void process_as(As& as, const T& var) {
+	void process_as(As& as, const T& var) {
 		// Failed checks are branches of their own: the serialization code stays uninstantiated, so a mistake
 		// gives one error and no follow-ups from the call that cannot compile
 		if constexpr (!std::meta::is_complete_type(^^T)) {
@@ -257,13 +257,13 @@ public:
 
 	// The node of the tag is the node of the base: both are opened by the generic process_as
 	template <class As, class T>
-	inline void process_as(As& as, const BaseClass<T>& tag) {
+	void process_as(As& as, const BaseClass<T>& tag) {
 		as.process_as(as, *tag.base_ptr);
 	}
 
 	// Serialized later, out of place: a name given here has no node to land on
 	template <class As, class T>
-	inline void process_as(As&, const DeferredData<T>& tag) {
+	void process_as(As&, const DeferredData<T>& tag) {
 		discardNextName();
 		std::function<void()> deferment([this, tag] {
 			auto& self = static_cast<ArchiveType&>(*this);
@@ -275,7 +275,7 @@ public:
 	// Once per object: a diamond reaches the same virtual base on every path. A skipped one writes
 	// nothing, not even its name
 	template <class As, class T>
-	inline void process_as(As& as, const VirtualBaseClass<T>& tag) {
+	void process_as(As& as, const VirtualBaseClass<T>& tag) {
 		if (registerVirtualBaseClass(detail::base_class_id(tag.base_ptr)))
 			as.process_as(as, *tag.base_ptr);
 		else
@@ -283,7 +283,7 @@ public:
 	}
 
 private:
-	inline void discardNextName() {
+	void discardNextName() {
 		static_cast<ArchiveType&>(*this).setNextName(nullptr);
 	}
 }; // class OutputArchive
@@ -311,37 +311,37 @@ public:
 	using size_type = vide::size_type;
 
 public:
-	inline InputArchive() = default;
+	InputArchive() = default;
 	InputArchive(const InputArchive&) = delete;
 	InputArchive& operator=(const InputArchive&) & = delete;
-	inline InputArchive(InputArchive&&) noexcept = default;
-	inline InputArchive& operator=(InputArchive&&) & noexcept = default;
+	InputArchive(InputArchive&&) noexcept = default;
+	InputArchive& operator=(InputArchive&&) & noexcept = default;
 
 public:
 	/// Serializes an unnamed value; chainable: ar(a)(b)(c)
 	template <typename T, typename... Validators>
-	inline ArchiveType& operator()(T&& var, const Validators&... validators) {
+	ArchiveType& operator()(T&& var, const Validators&... validators) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		self.process_as(self, var);
-		if constexpr (enforce_validation)
+		if constexpr (ArchiveType::enforce_validation)
 			(validators(var), ...); // Input archive validate after load
 		return self;
 	}
 
 	/// Serializes a named value; binary archives ignore the name
 	template <typename T, typename... Validators>
-	inline ArchiveType& nvp(const char* name, T&& var, const Validators&... validators) {
+	ArchiveType& nvp(const char* name, T&& var, const Validators&... validators) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		self.setNextName(name);
 		self.process_as(self, var);
-		if constexpr (enforce_validation)
+		if constexpr (ArchiveType::enforce_validation)
 			(validators(var), ...); // Input archive validate after load
 		return self;
 	}
 
 	/// Serializes the Base subobject of derivedThis
 	template <typename Base, typename Derived>
-	inline ArchiveType& base_class(const Derived* derivedThis) {
+	ArchiveType& base_class(const Derived* derivedThis) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		BaseClass<Base> tag(derivedThis);
 		self.process_as(self, tag);
@@ -350,7 +350,7 @@ public:
 
 	/// Serializes the virtual Base subobject of derivedThis, once per object
 	template <typename Base, typename Derived>
-	inline ArchiveType& virtual_base_class(const Derived* derivedThis) {
+	ArchiveType& virtual_base_class(const Derived* derivedThis) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		VirtualBaseClass<Base> tag(derivedThis);
 		self.process_as(self, tag);
@@ -359,7 +359,7 @@ public:
 
 	/// Serializes var at the next serializeDeferments() instead of here
 	template <typename T>
-	inline ArchiveType& defer(T& var) {
+	ArchiveType& defer(T& var) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		DeferredData<T&> tag{var};
 		self.process_as(self, tag);
@@ -368,7 +368,7 @@ public:
 
 	/// Serializes size elements starting at data as one block of raw memory
 	template <binary_serializable_type T>
-	inline ArchiveType& binary_data(T* data, std::size_t size) requires (is_binary_archive && !std::is_const_v<T>) {
+	ArchiveType& binary_data(T* data, std::size_t size) requires (is_binary_archive && !std::is_const_v<T>) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		BinaryData<sizeof(T)> tag{data, size};
 		self.process_as(self, tag);
@@ -376,26 +376,26 @@ public:
 	}
 
 	template <typename T, typename... Validators>
-	inline ArchiveType& ignore(const Validators&... validators) {
+	ArchiveType& ignore(const Validators&... validators) {
 		T var;
 		return (*this)(var, validators...);
 	}
 
 	template <typename T, typename... Validators>
-	inline ArchiveType& nvp_ignore(const char* name, const Validators&... validators) {
+	ArchiveType& nvp_ignore(const char* name, const Validators&... validators) {
 		T var;
 		return nvp(name, var, validators...);
 	}
 
 	template <typename T, typename... Validators>
-	[[nodiscard]] inline T load(const Validators&... validators) {
+	[[nodiscard]] T load(const Validators&... validators) {
 		T var;
 		(*this)(var, validators...);
 		return var;
 	}
 
 	template <typename T, typename... Validators>
-	[[nodiscard]] inline T nvp_load(const char* name, const Validators&... validators) {
+	[[nodiscard]] T nvp_load(const char* name, const Validators&... validators) {
 		T var;
 		nvp(name, var, validators...);
 		return var;
@@ -403,20 +403,20 @@ public:
 
 	/// Serializes the number of elements of a container, ahead of the elements.
 	/// Untrusted: size the container through safe_to_reserve() or validate_read_size()
-	inline ArchiveType& size_tag(size_type& size) {
+	ArchiveType& size_tag(size_type& size) {
 		auto& self = static_cast<ArchiveType&>(*this);
 		SizeTag<size_type&> tag{size};
 		self.process_as(self, tag);
 		return self;
 	}
 
-	[[nodiscard]] inline size_type size_tag() {
+	[[nodiscard]] size_type size_tag() {
 		size_type size{};
 		size_tag(size);
 		return size;
 	}
 
-	inline void verify(bool pass, std::string_view message) const {
+	void verify(bool pass, std::string_view message) const {
 		if constexpr (ArchiveType::enforce_validation)
 			if (!pass)
 				detail::throw_validation_failed(message);
@@ -437,7 +437,7 @@ public:
 	/// Throws unless numElements of T fit the unread input, before resizing for a binary_data() load.
 	/// unread_bytes() of the archive reports them
 	template <typename T> requires is_binary_archive
-	inline void validate_read_size(size_type numElements) {
+	void validate_read_size(size_type numElements) {
 		// Divided, not multiplied, like safe_to_reserve()
 		if (numElements > static_cast<ArchiveType&>(*this).unread_bytes() / sizeof(T))
 			detail::throw_read_size_failed(numElements, sizeof(T));
@@ -445,7 +445,7 @@ public:
 
 	/// Loads the class version of T at its first occurrence in the archive; later calls return the same one
 	template <class T>
-	inline std::uint32_t loadClassVersion() {
+	std::uint32_t loadClassVersion() {
 		if (const auto loaded = findLoadedVersion(typeid(T)))
 			return *loaded;
 
@@ -459,7 +459,7 @@ public:
 	// Archives intercept types with more specialized process_as overloads, everything else ends up here.
 	// As is the archive the serializers see: the archive itself or a proxy over it
 	template <class As, class T>
-	inline void process_as(As& as, T& var) {
+	void process_as(As& as, T& var) {
 		// Failed checks are branches of their own: the serialization code stays uninstantiated, so a mistake
 		// gives one error and no follow-ups from the call that cannot compile
 		if constexpr (!std::meta::is_complete_type(^^T)) {
@@ -497,13 +497,13 @@ public:
 
 	// The node of the tag is the node of the base: both are opened by the generic process_as
 	template <class As, class T>
-	inline void process_as(As& as, BaseClass<T>& tag) {
+	void process_as(As& as, BaseClass<T>& tag) {
 		as.process_as(as, *tag.base_ptr);
 	}
 
 	// Serialized later, out of place: a name given here has no node to land on
 	template <class As, class T>
-	inline void process_as(As&, DeferredData<T>& tag) {
+	void process_as(As&, DeferredData<T>& tag) {
 		discardNextName();
 		std::function<void()> deferment([this, tag] {
 			auto& self = static_cast<ArchiveType&>(*this);
@@ -515,7 +515,7 @@ public:
 	// Once per object: a diamond reaches the same virtual base on every path. A skipped one writes
 	// nothing, not even its name
 	template <class As, class T>
-	inline void process_as(As& as, VirtualBaseClass<T>& tag) {
+	void process_as(As& as, VirtualBaseClass<T>& tag) {
 		if (registerVirtualBaseClass(detail::base_class_id(tag.base_ptr)))
 			as.process_as(as, *tag.base_ptr);
 		else
@@ -523,7 +523,7 @@ public:
 	}
 
 private:
-	inline void discardNextName() {
+	void discardNextName() {
 		static_cast<ArchiveType&>(*this).setNextName(nullptr);
 	}
 }; // class InputArchive

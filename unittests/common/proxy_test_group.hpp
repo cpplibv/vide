@@ -1,5 +1,3 @@
-//
-
 #pragma once
 
 #include <vide/archives/proxy_archive.hpp>

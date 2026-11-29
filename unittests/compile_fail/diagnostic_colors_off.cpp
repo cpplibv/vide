@@ -1,4 +1,3 @@
-//
 // Expected raw: could not find a serializer for \[NoSerializer\] with archive \[vide::BinaryOutputArchive\]
 
 // Top level builds enable the colors project wide

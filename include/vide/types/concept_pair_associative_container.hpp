@@ -1,10 +1,10 @@
-//
-
 #pragma once
 
 #include <vide/details/throw.hpp>
 #include <vide/details/traits.hpp>
 #include <vide/map_item.hpp>
+
+#include <utility>
 
 
 namespace vide { // --------------------------------------------------------------------------------
@@ -29,7 +29,7 @@ inline void implementation_map_load(Archive& ar, Map& map) {
 		// std::unordered_map / std::unordered_multimap has reserve
 		map.reserve(reservable);
 
-	for (size_t i = 0; i < size; ++i) {
+	for (typename Archive::size_type i = 0; i < size; ++i) {
 		typename Map::key_type key;
 		typename Map::mapped_type value;
 

@@ -1,5 +1,3 @@
-//
-
 #include <vide/details/vide_types.hpp>
 #include <vide/exception.hpp>
 #include <vide/types/std_string.hpp>

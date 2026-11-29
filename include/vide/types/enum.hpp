@@ -26,7 +26,7 @@ template <class Integer>
 using widened_integer = std::conditional_t<std::is_signed_v<Integer>, long long, unsigned long long>;
 
 /// Value outside the domain of the enum typeName. Integer is a widened_integer: two instances serve every enum
-// Template and VIDE_NOINLINE solely for compile time
+// Template and VIDE_NOINLINE only to improve compile time
 template <class Integer>
 [[noreturn]] VIDE_NOINLINE void throw_enum_out_of_domain(std::string_view typeName, Integer value) {
 	throw Exception("Invalid '" + std::string(typeName) + "' enum value '" + std::to_string(value) + "'. The value is outside the enum domain.");
@@ -203,10 +203,14 @@ consteval enum_domain_resolution resolve_enum_domain() {
 	return resolution;
 }
 
+/// resolve_enum_domain<E>(), evaluated once per enum
+template <class E>
+constexpr inline enum_domain_resolution enum_domain_resolution_of = resolve_enum_domain<E>();
+
 /// The specified domain, else the default
 template <class E>
 consteval std::meta::info effective_enum_domain() {
-	const auto resolution = resolve_enum_domain<E>();
+	const auto resolution = enum_domain_resolution_of<E>;
 	if (resolution.source_count != 0)
 		return resolution.domain;
 	if (VIDE_STRICT_ENUM_DOMAIN)
@@ -217,10 +221,15 @@ consteval std::meta::info effective_enum_domain() {
 /// Null unless the domain is well-formed: exactly one or none, nothing misplaced
 template <class E>
 consteval std::meta::info valid_enum_domain() {
-	const auto resolution = resolve_enum_domain<E>();
-	if (!resolution.misplaced.empty() || resolution.source_count > 1)
+	// A branch of its own: naming enum_domain_resolution_of instantiates it, which an opaque enum cannot survive
+	if constexpr (!std::meta::is_enumerable_type(^^E)) {
 		return {};
-	return effective_enum_domain<E>();
+	} else {
+		const auto resolution = enum_domain_resolution_of<E>;
+		if (!resolution.misplaced.empty() || resolution.source_count > 1)
+			return {};
+		return effective_enum_domain<E>();
+	}
 }
 
 /// Whether E has a well-formed domain of type domain_type
@@ -308,7 +317,7 @@ template <class T>
 consteval std::string_view ambiguous_enum_domain_message() {
 	return diagnostic_message(
 			"    ERROR: Vide found more than one domain for the enum [" + diagnostic_name<T>() + "]: " +
-			std::string(resolve_enum_domain<T>().sources) + ".\n" +
+			std::string(enum_domain_resolution_of<T>.sources) + ".\n" +
 			std::string(enum_domain_options));
 }
 
@@ -316,14 +325,14 @@ template <class T>
 consteval std::string_view misplaced_enum_domain_message() {
 	return diagnostic_message(
 			"    ERROR: Vide found a misplaced domain in the enum [" + diagnostic_name<T>() + "]: " +
-			std::string(resolve_enum_domain<T>().misplaced) + ".\n"
+			std::string(enum_domain_resolution_of<T>.misplaced) + ".\n"
 			"    Bare vide::end_value and vide::max_value mark the enumerator holding the bound, the other domains\n"
 			"    annotate the enum itself.\n");
 }
 
 template <class T>
 consteval std::string_view empty_enum_domain_message() {
-	const bool defaulted = resolve_enum_domain<T>().source_count == 0;
+	const bool defaulted = enum_domain_resolution_of<T>.source_count == 0;
 	return diagnostic_message(
 			"    ERROR: Vide found no enumerators in the enum [" + diagnostic_name<T>() + "], its enumerators domain is empty.\n" +
 			std::string(defaulted ? "    VIDE_STRICT_ENUM_DOMAIN gives every enum without a domain its enumerators.\n" : "") +
@@ -351,7 +360,7 @@ struct enum_domain {
 		if constexpr (!std::meta::is_enumerable_type(^^T)) {
 			static_assert(false, detail::opaque_enum_message<T>());
 		} else {
-			static constexpr auto resolution = detail::resolve_enum_domain<T>();
+			static constexpr auto resolution = detail::enum_domain_resolution_of<T>;
 			if constexpr (!resolution.misplaced.empty()) {
 				static_assert(false, detail::misplaced_enum_domain_message<T>());
 			} else if constexpr (resolution.source_count > 1) {

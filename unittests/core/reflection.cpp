@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/reflection.hpp>
 #include <vide/types/std_vector.hpp>
 

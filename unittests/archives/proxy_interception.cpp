@@ -1,5 +1,3 @@
-//
-
 #include <vide/archives/binary.hpp>
 #include <vide/archives/json.hpp>
 #include <vide/archives/proxy_archive.hpp>

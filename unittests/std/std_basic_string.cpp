@@ -1,5 +1,3 @@
-//
-
 #include <vide/exception.hpp>
 #include <vide/types/std_string.hpp>
 #include <vide/types/std_tuple.hpp>
@@ -24,6 +22,14 @@ TEST_CASE_TEMPLATE("std::basic_string", Ar, VIDE_ALL_ARCHIVES) {
 
 	SUBCASE("char") {
 		check_roundtrip<Ar>(random_basic_string<char>(gen));
+	}
+
+	SUBCASE("into a non-empty string") {
+		check_load_over<Ar>(random_basic_string<char>(gen), std::string(100, 'x'));
+		check_load_over<Ar>(std::string("ab"), random_basic_string<char>(gen));
+		check_load_over<Ar>(random_basic_string<char32_t>(gen), std::u32string(100, U'x'));
+		check_load_over<Ar>(std::tuple{ReserveBudgetSpender{}, random_basic_string<char32_t>(gen)},
+				std::tuple{ReserveBudgetSpender{}, std::u32string(3, U'x')});
 	}
 
 	SUBCASE("empty") {

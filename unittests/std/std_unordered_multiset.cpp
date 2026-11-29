@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/std_string.hpp>
 #include <vide/types/std_unordered_set.hpp>
 
@@ -27,6 +25,11 @@ TEST_CASE_TEMPLATE("std::unordered_multiset", Ar, VIDE_ALL_ARCHIVES) {
 		for_each_sample_struct([&]<typename S> {
 			check_roundtrip<Ar>(random_with_duplicates<std::unordered_multiset<S, StructHash<S>>>(gen, element_count));
 		});
+	}
+
+	SUBCASE("into a non-empty container") {
+		check_load_over<Ar>(random_container<std::unordered_multiset<int>>(gen, element_count), random_container<std::unordered_multiset<int>>(gen, 3));
+		check_load_over<Ar>(random_container<std::unordered_multiset<int>>(gen, 3), random_container<std::unordered_multiset<int>>(gen, element_count));
 	}
 
 	SUBCASE("empty") {

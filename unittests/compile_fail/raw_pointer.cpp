@@ -1,4 +1,3 @@
-//
 // Expected: cannot serialize the raw pointer \[int\*\]
 // Expected: use a smart pointer
 

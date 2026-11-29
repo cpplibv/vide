@@ -49,10 +49,8 @@ struct base_class_id_hash {
 
 // =================================================================================================
 
-// Non-template bases of OutputArchive and InputArchive
-/* They hold the bookkeeping that ignores the archive type: one copy of its code per TU, not one
-   per ArchiveType. rtti() only exists to let an archive be used polymorphically, see the
-   archive adapters */
+// Non-template bases of OutputArchive and InputArchive. They hold the bookkeeping that ignores the archive type:
+// one copy of its code per TU, not one per ArchiveType
 
 /// Bookkeeping and validator providers shared by both directions
 class ArchiveBase {
@@ -67,9 +65,6 @@ public:
 	ArchiveBase& operator=(ArchiveBase&&) noexcept = default;
 	virtual ~ArchiveBase() noexcept = default;
 
-private:
-	virtual void rtti() {}
-
 public:
 	// Dependent name providers:
 	using Exception = vide::Exception;
@@ -78,31 +73,31 @@ public:
 	[[no_unique_address]] notnullrange_t notnullrange;
 	[[no_unique_address]] notempty_t notempty;
 
-	[[nodiscard]] constexpr inline maxsize_t maxsize(std::size_t limit) {
+	[[nodiscard]] constexpr maxsize_t maxsize(std::size_t limit) {
 		return maxsize_t{limit};
 	}
 
-	[[nodiscard]] constexpr inline minsize_t minsize(std::size_t limit) {
+	[[nodiscard]] constexpr minsize_t minsize(std::size_t limit) {
 		return minsize_t{limit};
 	}
 
 	template <typename Base>
-	[[nodiscard]] constexpr inline auto indirect(Base&& baseValidator) {
+	[[nodiscard]] constexpr auto indirect(Base&& baseValidator) {
 		return indirect_t<std::remove_cvref_t<Base>>{std::forward<Base>(baseValidator)};
 	}
 
-	[[nodiscard]] constexpr inline auto indirect_maxsize(std::size_t limit) {
+	[[nodiscard]] constexpr auto indirect_maxsize(std::size_t limit) {
 		return indirect_t<maxsize_t>{limit};
 	}
 
 	template <typename Base>
-	[[nodiscard]] constexpr inline auto ranged(Base&& baseValidator) {
+	[[nodiscard]] constexpr auto ranged(Base&& baseValidator) {
 		return ranged_t<std::remove_cvref_t<Base>>{std::forward<Base>(baseValidator)};
 	}
 
 public:
 	/// Serializes every value deferred with defer() so far, including the ones deferred meanwhile
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE void serializeDeferments() {
 		// Indexes, not iterators: a deferment may add further deferments
@@ -111,25 +106,25 @@ public:
 	}
 
 	/// Default case, does nothing
-	inline void setNextName(const char* name) {
+	void setNextName(const char* name) {
 		(void) name;
 	}
 
 protected:
 	/// True on the first registration of id since the last reset()
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE bool registerVirtualBaseClass(const base_class_id& id) {
 		return serializedVirtualBaseClasses.insert(id).second;
 	}
 
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE void addDeferment(std::function<void()> deferment) {
 		deferments.emplace_back(std::move(deferment));
 	}
 
-	// Template solely for compile time
+	// Template only to improve compile time
 	template <class = void>
 	void reset() {
 		serializedVirtualBaseClasses.clear();
@@ -159,7 +154,7 @@ public:
 	};
 
 	/// Registers a smart pointer target; shared targets get one ref id, restoring their relations on load
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE RegisterSharedPointerResult registerSmartPointer(const void* objectAddress) {
 		assert(objectAddress != nullptr);
@@ -176,7 +171,7 @@ public:
 	};
 
 	/// Id of a polymorphic type name; the name itself is written only on its first use
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE RegisterPolymorphicTypeResult registerPolymorphicType(const char* name) {
 		auto id = polymorphicTypeMap.find(name);
@@ -190,13 +185,13 @@ public:
 
 protected:
 	/// True on the first registration of type since the last reset()
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE bool registerVersionedType(std::type_index type) {
 		return versionedTypes.insert(type).second;
 	}
 
-	// Template solely for compile time
+	// Template only to improve compile time
 	template <class = void>
 	void reset() {
 		ArchiveBase::reset();
@@ -210,7 +205,7 @@ protected:
 // -------------------------------------------------------------------------------------------------
 
 class InputArchiveBase : public ArchiveBase {
-	/// Default value Until the archive sets its own: cheap enough to lose to a forged size tag,
+	/// Default until the archive sets its own: cheap enough to lose to a forged size tag,
 	/// still spares the reallocations of small containers
 	static constexpr std::size_t defaultReserveMemoryBudget = 64 * 1024;
 
@@ -235,7 +230,7 @@ public:
 	};
 
 	/// Entry of a pointer ref id read from the archive; new_ until the caller fills it
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE RegisterSmartPointerResult registerSmartPointer(const std::uint32_t ref) {
 		assert(ref != 0);
@@ -249,7 +244,7 @@ public:
 	};
 
 	/// Serializers of a polymorphic id; on new_ the caller initializes them
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE RegisterPolymorphicTypeResult registerPolymorphicType(polymorphic_id_t polymorphic_id) {
 		auto r = polymorphicTypeMap.emplace(polymorphic_id, polymorphic_detail::InputSerializers{});
@@ -258,20 +253,20 @@ public:
 
 protected:
 	/// Version read earlier for type, nullptr before its first load
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE const std::uint32_t* findLoadedVersion(std::type_index type) const {
 		const auto it = versionedTypes.find(type);
 		return it != versionedTypes.end() ? &it->second : nullptr;
 	}
 
-	// Template and VIDE_NOINLINE solely for compile time
+	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE void addLoadedVersion(std::type_index type, std::uint32_t version) {
 		versionedTypes.emplace(type, version);
 	}
 
-	// Template solely for compile time
+	// Template only to improve compile time
 	template <class = void>
 	void reset() {
 		ArchiveBase::reset();

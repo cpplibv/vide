@@ -1,5 +1,3 @@
-//
-
 #define VIDE_STRICT_ENUM_DOMAIN 1
 
 #include <cstddef>

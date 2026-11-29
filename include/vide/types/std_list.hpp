@@ -27,6 +27,7 @@ struct serializer<std::list<T, A>> {
 				for (auto& i : list)
 					ar(i);
 			} else {
+				list.clear();
 				for (typename Archive::size_type i = 0; i < size; ++i) {
 					T& element = list.emplace_back();
 					ar(element);

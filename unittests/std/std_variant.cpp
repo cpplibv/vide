@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/std_string.hpp>
 #include <vide/types/std_variant.hpp>
 

@@ -40,6 +40,13 @@ consteval std::string_view custom_deleter_load_message() {
 			"    std::default_delete releases. Specialize vide::serializer for this pointer to load it through its own allocation.\n");
 }
 
+template <class T, class D>
+consteval std::string_view unique_ptr_array_message() {
+	return diagnostic_message(
+			"    ERROR: Vide cannot serialize [" + diagnostic_name<std::unique_ptr<T, D>>() + "]: the pointer does not know the length of its array.\n"
+			"    Use std::vector or a std::unique_ptr to std::array instead.\n");
+}
+
 /// The only deleter matching the new of a loaded object
 template <class T, class D>
 constexpr inline bool loadable_deleter = std::is_same_v<D, std::default_delete<T>>;

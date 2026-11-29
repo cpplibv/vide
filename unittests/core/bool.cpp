@@ -1,5 +1,3 @@
-//
-
 #include <vide/types/std_array.hpp>
 #include <vide/types/std_deque.hpp>
 #include <vide/types/std_vector.hpp>

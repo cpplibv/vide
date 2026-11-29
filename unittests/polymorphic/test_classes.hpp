@@ -1,5 +1,3 @@
-//
-
 #pragma once
 
 // The types are registered in test_classes.cpp, compiled once and linked into every polymorphic/ test

@@ -33,7 +33,8 @@ struct RapidJSONException : Exception {
 
 namespace detail {
 
-[[noreturn]] VIDE_NOINLINE inline void throw_rapidjson_assertion(const char* condition) {
+template <class = void>
+[[noreturn]] VIDE_NOINLINE void throw_rapidjson_assertion(const char* condition) {
 	throw RapidJSONException(std::string("rapidjson internal assertion failure: ") + condition);
 }
 
@@ -71,7 +72,7 @@ public:
 	void Put(char c) {
 		using traits = std::streambuf::traits_type;
 		if (traits::eq_int_type(buffer.sputc(c), traits::eof()))
-			throw Exception("Failed to write to the JSON output stream.");
+			throw_exception("Failed to write to the JSON output stream.");
 	}
 
 	void Flush() {}
@@ -145,17 +146,17 @@ public:
 	}
 
 public:
-	inline void setNextName(const char* name) {
+	void setNextName(const char* name) {
 		nextName = name;
 	}
 
 	/// Opens a node for the next value, an object until ar.size_tag() makes it an array
-	inline void startNode() {
+	void startNode() {
 		beginValue();
 		nodes.emplace_back();
 	}
 
-	inline void finishNode() {
+	void finishNode() {
 		closeNode();
 		nextName = nullptr;
 	}
@@ -229,22 +230,22 @@ public:
 
 	// No stored size: the node becomes an array, its length is the size
 	template <class As, class Size>
-	inline void process_as(As&, const SizeTag<Size>&) {
+	VIDE_FORCE_INLINE void process_as(As&, const SizeTag<Size>&) {
 		Node& node = nodes.back();
 		if (node.opened && !node.array)
 			detail::throw_exception("JSON archives need ar.size_tag() before any other value of its node.");
 		node.array = true;
 	}
 
-	template <class As, arithmetic T>
-	inline void process_as(As&, const T& value) {
+	template <class As, Arithmetic T>
+	VIDE_FORCE_INLINE void process_as(As&, const T& value) {
 		beginValue();
 		writeValue(value);
 	}
 
 	// Other character types are containers of numbers: wchar_t has no encoding to convert from
 	template <class As, class Traits, class Alloc>
-	inline void process_as(As&, const std::basic_string<char, Traits, Alloc>& value) {
+	VIDE_FORCE_INLINE void process_as(As&, const std::basic_string<char, Traits, Alloc>& value) {
 		beginValue();
 		writeString(value);
 	}
@@ -298,19 +299,19 @@ public:
 	}
 
 public:
-	inline void setNextName(const char* name) {
+	void setNextName(const char* name) {
 		nextName = name;
 	}
 
 	/// Enters the next value, which has to be an object or an array
-	inline void startNode() {
+	void startNode() {
 		const Value& value = takeNext();
 		if (!value.IsObject() && !value.IsArray())
 			throwMismatch("object or array", value);
 		nodes.push_back({&value});
 	}
 
-	inline void finishNode() {
+	void finishNode() {
 		nodes.pop_back();
 		nextName = nullptr;
 	}
@@ -424,17 +425,17 @@ public:
 	using InputArchive::process_as;
 
 	template <class As, class Size>
-	inline void process_as(As&, SizeTag<Size>& tag) {
+	VIDE_FORCE_INLINE void process_as(As&, SizeTag<Size>& tag) {
 		tag.size = detail::checked_size<size_type>(childCount(*nodes.back().value));
 	}
 
-	template <class As, arithmetic T>
-	inline void process_as(As&, T& value) {
+	template <class As, Arithmetic T>
+	VIDE_FORCE_INLINE void process_as(As&, T& value) {
 		readValue(takeNext(), value);
 	}
 
 	template <class As, class Traits, class Alloc>
-	inline void process_as(As&, std::basic_string<char, Traits, Alloc>& value) {
+	VIDE_FORCE_INLINE void process_as(As&, std::basic_string<char, Traits, Alloc>& value) {
 		const Value& source = takeNext();
 		if (!source.IsString())
 			throwMismatch("string", source);

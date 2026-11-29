@@ -126,7 +126,7 @@ public:
 	}
 
 public:
-	inline void setNextName(const char* name) {
+	void setNextName(const char* name) {
 		nextName = name;
 	}
 
@@ -145,7 +145,7 @@ public:
 		nodes.push_back({element});
 	}
 
-	inline void finishNode() {
+	void finishNode() {
 		nodes.pop_back();
 		nextName = nullptr;
 	}
@@ -195,13 +195,13 @@ public:
 
 	// No stored size: loading counts the children of the element
 	template <class As, class Size>
-	inline void process_as(As&, const SizeTag<Size>&) {
+	VIDE_FORCE_INLINE void process_as(As&, const SizeTag<Size>&) {
 		if (options.size_attributes)
 			nodes.back().element->append_attribute(document.allocate_attribute("size", "dynamic"));
 	}
 
-	template <class As, arithmetic T>
-	inline void process_as(As&, const T& value) {
+	template <class As, Arithmetic T>
+	VIDE_FORCE_INLINE void process_as(As&, const T& value) {
 		startNode();
 		writeValue(value);
 		finishNode();
@@ -209,7 +209,7 @@ public:
 
 	// Other character types are containers of numbers: wchar_t has no encoding to convert from
 	template <class As, class Traits, class Alloc>
-	inline void process_as(As&, const std::basic_string<char, Traits, Alloc>& value) {
+	VIDE_FORCE_INLINE void process_as(As&, const std::basic_string<char, Traits, Alloc>& value) {
 		if (value.find('\0') != std::basic_string<char, Traits, Alloc>::npos)
 			detail::throw_exception("XML archives cannot store a string with a NUL character.");
 
@@ -273,17 +273,17 @@ public:
 	}
 
 public:
-	inline void setNextName(const char* name) {
+	void setNextName(const char* name) {
 		nextName = name;
 	}
 
 	/// Enters the next child element
-	inline void startNode() {
+	void startNode() {
 		Element& element = takeNext();
 		nodes.push_back({&element, element.first_node()});
 	}
 
-	inline void finishNode() {
+	void finishNode() {
 		nodes.pop_back();
 		nextName = nullptr;
 	}
@@ -346,20 +346,20 @@ public:
 	using InputArchive::process_as;
 
 	template <class As, class Size>
-	inline void process_as(As&, SizeTag<Size>& tag) {
+	VIDE_FORCE_INLINE void process_as(As&, SizeTag<Size>& tag) {
 		std::size_t count = 0;
 		for (const Element* child = nodes.back().element->first_node(); child != nullptr; child = child->next_sibling())
 			++count;
 		tag.size = detail::checked_size<size_type>(count);
 	}
 
-	template <class As, arithmetic T>
-	inline void process_as(As&, T& value) {
+	template <class As, Arithmetic T>
+	VIDE_FORCE_INLINE void process_as(As&, T& value) {
 		readValue(takeNext(), value);
 	}
 
 	template <class As, class Traits, class Alloc>
-	inline void process_as(As&, std::basic_string<char, Traits, Alloc>& value) {
+	VIDE_FORCE_INLINE void process_as(As&, std::basic_string<char, Traits, Alloc>& value) {
 		const auto text = detail::xml_text(takeNext());
 		value.assign(text.data(), text.size());
 	}

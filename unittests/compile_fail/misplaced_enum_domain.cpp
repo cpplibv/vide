@@ -1,4 +1,3 @@
-//
 // Expected: misplaced domain in the enum \[Color\]: \[\[=vide::end_value\]\] on the enum\.
 // Expected: Bare vide::end_value and vide::max_value mark the enumerator holding the bound
 

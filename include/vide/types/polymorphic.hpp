@@ -1,5 +1,3 @@
-//
-
 #pragma once
 
 #include <vide/access.hpp>
@@ -44,44 +42,16 @@
 	} /* namespace vide::detail */ \
 	VIDE_REGISTER_TYPE(__VA_ARGS__)
 
-//! Adds a way to force initialization of a translation unit containing
-//! calls to VIDE_REGISTER_TYPE
-/*! In C++, dynamic initialization of non-local variables of a translation
-    unit may be deferred until "the first odr-use of any function or variable
-    defined in the same translation unit as the variable to be initialized."
-
-    Informally, odr-use means that your program takes the address of or binds
-    a reference directly to an object, which must have a definition.
-
-    Since polymorphic type support in vide relies on the dynamic
-    initialization of certain global objects happening before
-    serialization is performed, it is important to ensure that something
-    from files that call VIDE_REGISTER_TYPE is odr-used before serialization
-    occurs, otherwise the registration will never take place.  This may often
-    be the case when serialization is built as a shared library external from
-    your main program.
-
-    This macro, with any name of your choosing, should be placed into the
-    source file that contains calls to VIDE_REGISTER_TYPE.
-
-    Its counterpart, VIDE_FORCE_DYNAMIC_INIT, should be placed in its
-    associated header file such that it is included in the translation units
-    (source files) in which you want the registration to appear.
-
-    @relates VIDE_FORCE_DYNAMIC_INIT
-    */
+/// Keeps the registrations of a source file from being skipped. Dynamic initialization of a translation unit may be
+/// deferred until something defined in it is odr-used, and a static or shared library may never be: its
+/// VIDE_REGISTER_TYPE calls would not run. Place it in the source file holding the registrations, and
+/// VIDE_FORCE_DYNAMIC_INIT with the same name in a header the users of those types include
 #define VIDE_REGISTER_DYNAMIC_INIT(LibName)                \
 	namespace vide::detail {                               \
 	void VIDE_DLL_EXPORT dynamic_init_dummy_##LibName() {} \
 	} /* namespace vide::detail */
 
-//! Forces dynamic initialization of polymorphic support in a
-//! previously registered source file
-/*! @sa VIDE_REGISTER_DYNAMIC_INIT
-
-    See VIDE_REGISTER_DYNAMIC_INIT for detailed explanation
-    of how this macro should be used.  The name used should
-    match that for VIDE_REGISTER_DYNAMIC_INIT. */
+/// Runs the registrations of the source file holding VIDE_REGISTER_DYNAMIC_INIT(LibName), see there
 #define VIDE_FORCE_DYNAMIC_INIT(LibName)                    \
 	namespace vide::detail {                                \
 	void VIDE_DLL_EXPORT dynamic_init_dummy_##LibName();    \
@@ -98,7 +68,7 @@
 namespace vide::polymorphic_detail { // ------------------------------------------------------------
 
 /// Throws for a type not registered with VIDE_REGISTER_TYPE for the archive
-// Template and VIDE_NOINLINE solely for compile time
+// Template and VIDE_NOINLINE only to improve compile time
 template <class = void>
 [[noreturn]] VIDE_NOINLINE void throwUnregisteredPolymorphicType(const char* loadSave, const std::string& typeName, std::string_view archiveName) {
 	throw vide::Exception(std::string("Trying to ") + loadSave + " an unregistered polymorphic type: " + typeName + " with " + std::string(archiveName) + ".\n"
@@ -108,7 +78,7 @@ template <class = void>
 }
 
 /// Input binding registered under polymorphic_name for archive
-// Template and VIDE_NOINLINE solely for compile time
+// Template and VIDE_NOINLINE only to improve compile time
 template <class = void>
 VIDE_NOINLINE InputSerializers getPolymorphicInputSerializer(std::type_index archive, std::string_view archiveName, const std::string& polymorphic_name) {
 	const auto& inputs = detail::PolymorphicRegistry::instance().inputs;
@@ -127,7 +97,7 @@ inline InputSerializers getPolymorphicInputSerializer(Archive&, const std::strin
 }
 
 /// Output binding registered for objectType with archive
-// Template and VIDE_NOINLINE solely for compile time
+// Template and VIDE_NOINLINE only to improve compile time
 template <class = void>
 VIDE_NOINLINE const OutputSerializers& getPolymorphicOutputSerializers(
 		std::type_index archive, std::string_view archiveName, const std::type_info& objectType, bool isAbstract) {
@@ -138,10 +108,10 @@ VIDE_NOINLINE const OutputSerializers& getPolymorphicOutputSerializers(
 	return it->second;
 }
 
-// Template and VIDE_NOINLINE solely for compile time
+// Template and VIDE_NOINLINE only to improve compile time
 template <class = void>
 [[noreturn]] VIDE_NOINLINE void throwNotDefaultConstructible(std::string_view typeName) {
-	throw Exception("Cannot load a polymorphic type '" + std::string(typeName) + "' that is not default constructable");
+	throw Exception("Cannot load a polymorphic type '" + std::string(typeName) + "' that is not default constructible");
 }
 
 /// Serializers of the type behind polymorphic_id; its name is read at the id's first occurrence
@@ -157,7 +127,7 @@ InputSerializers loadPolymorphicSerializers(Archive& ar, polymorphic_id_t polymo
 }
 
 /// The loadingType subobject of the object loaded earlier under ref through the pointer family tag
-// Template and VIDE_NOINLINE solely for compile time
+// Template and VIDE_NOINLINE only to improve compile time
 template <class = void>
 VIDE_NOINLINE void* getLoadedElement(const detail::StoredInputPointer& stored, std::uint32_t ref, const util::ObjectType& loadingType, const SmartPtrTag& tag) {
 	if (stored.pointerType != &tag)

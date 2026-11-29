@@ -692,6 +692,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: `std::expected` serializer, `std::expected<void, E>` included
 - Add: `std::unexpected` serializer, stored as its bare error
 - Add: `std::filesystem::path` serializer, stored as its generic format UTF-8 string; a path that is not valid UTF-8 throws
+- Add: `std::equal_to`, `std::not_equal_to`, `std::compare_three_way`, `std::ranges` comparison and `std::hash` serializers; they store nothing
 - Add: Reflection based serialization of bit-fields; a loaded value too wide for its bit-field throws
 - Add: `VIDE_FORCE_INLINE`, always inlining the archive plumbing in debug builds too; define it empty to turn it off
 - Improve: Faster compilation of serializer lookup and polymorphic registration

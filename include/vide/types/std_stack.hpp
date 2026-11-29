@@ -23,16 +23,19 @@ inline const C& container(const std::stack<T, C>& stack) {
 
 } // namespace stack_detail ------------------------------------------------------------------------
 
+/// Stored as its underlying container
 template <class T, class C>
 struct serializer<std::stack<T, C>> {
+	static constexpr bool minimal = true;
+
 	template <class Archive>
 	static void serialize(Archive& ar, std::stack<T, C>& stack, std::uint32_t) {
 		if constexpr (Archive::is_output) {
-			ar.nvp("container", stack_detail::container(stack));
+			ar(stack_detail::container(stack));
 
 		} else { // Archive::is_input ---
 			C container;
-			ar.nvp("container", container);
+			ar(container);
 			stack = std::stack<T, C>(std::move(container));
 		}
 	}

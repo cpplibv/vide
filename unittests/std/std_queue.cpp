@@ -8,7 +8,9 @@
 #include "common/archives.hpp"
 #include "common/check_roundtrip.hpp"
 #include "common/random.hpp"
+#include "common/roundtrip.hpp"
 #include "common/sample_structs.hpp"
+#include "common/serialization_calls.hpp"
 
 
 constexpr std::size_t element_count = 100;
@@ -33,5 +35,11 @@ TEST_CASE_TEMPLATE("std::queue", Ar, VIDE_ALL_ARCHIVES) {
 
 	SUBCASE("empty") {
 		check_roundtrip<Ar>(std::queue<int>{});
+	}
+
+	SUBCASE("stored as its container") {
+		const auto queue = random_container<std::queue<int>>(gen, element_count);
+		CHECK_EQ(save<Ar>(queue), save<Ar>(adapter_container(queue)));
+		CHECK_EQ(roundtrip_as<Ar, std::queue<int>>(adapter_container(queue)), queue);
 	}
 }

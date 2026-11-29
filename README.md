@@ -673,6 +673,8 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Text archive internals (`saveValue`, `loadValue`, `writeName`, `makeArray`, `loadSize`, `getNodeName`, ...) are private; custom proxies and archives use the archive API
 - Breaking: Rename the `vide::arithmetic` concept to `vide::Arithmetic`
 - Breaking: Rename `ar.safe_to_reserve<T>()` to `ar.claim_reserve_budget<T>()`: it spends the budget it returns
+- Breaking: `std::stack`, `std::queue` and a `std::priority_queue` with an empty comparator (`std::less`, ...) store their underlying container without a node of their own, which changes their JSON and XML data
+- Breaking: `types/std_queue.hpp` no longer includes `types/functional.hpp`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)

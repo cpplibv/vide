@@ -1,12 +1,12 @@
 #pragma once
 
-// The defaults: std::deque for queue, std::vector and std::less for priority_queue
-#include <vide/types/functional.hpp>
+// The default containers: std::deque for queue, std::vector for priority_queue
 #include <vide/types/std_deque.hpp>
 #include <vide/types/std_vector.hpp>
 
 #include <cstdint>
 #include <queue>
+#include <type_traits>
 
 
 namespace vide { // --------------------------------------------------------------------------------
@@ -50,26 +50,42 @@ inline const Comp& comparator(const std::priority_queue<T, C, Comp>& priority_qu
 
 } // namespace queue_detail ------------------------------------------------------------------------
 
+/// Stored as its underlying container
 template <class T, class C>
 struct serializer<std::queue<T, C>> {
+	static constexpr bool minimal = true;
+
 	template <class Archive>
 	static void serialize(Archive& ar, std::queue<T, C>& queue, std::uint32_t) {
 		if constexpr (Archive::is_output) {
-			ar.nvp("container", queue_detail::container(queue));
+			ar(queue_detail::container(queue));
 
 		} else { // Archive::is_input ---
 			C container;
-			ar.nvp("container", container);
+			ar(container);
 			queue = std::queue<T, C>(std::move(container));
 		}
 	}
 };
 
+/// Stored as its underlying container when the comparator is empty (std::less, ...), otherwise as
+/// the comparator and the container
 template <class T, class C, class Comp>
 struct serializer<std::priority_queue<T, C, Comp>> {
+	/// An empty comparator holds no state, so its serializer is skipped too
+	static constexpr bool minimal = std::is_empty_v<Comp>;
+
 	template <class Archive>
 	static void serialize(Archive& ar, std::priority_queue<T, C, Comp>& priority_queue, std::uint32_t) {
-		if constexpr (Archive::is_output) {
+		if constexpr (minimal && Archive::is_output) {
+			ar(queue_detail::container(priority_queue));
+
+		} else if constexpr (minimal) { // Archive::is_input ---
+			C container;
+			ar(container);
+			priority_queue = std::priority_queue<T, C, Comp>(Comp{}, std::move(container));
+
+		} else if constexpr (Archive::is_output) {
 			ar.nvp("comparator", queue_detail::comparator(priority_queue));
 			ar.nvp("container", queue_detail::container(priority_queue));
 

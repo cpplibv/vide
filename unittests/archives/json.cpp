@@ -139,6 +139,7 @@ TEST_CASE("json layout") {
 	CHECK_EQ(json(std::vector<int>{1, 2, 3}), R"({"value0":[1,2,3]})");
 	CHECK_EQ(json(std::vector<int>{}), R"({"value0":[]})");
 	CHECK_EQ(json(std::string("text")), R"({"value0":"text"})");
+	CHECK_EQ(json(std::u8string(u8"text")), R"({"value0":"text"})");
 	CHECK_EQ(json(true), R"({"value0":true})");
 	CHECK_EQ(json(-7), R"({"value0":-7})");
 	CHECK_EQ(json(std::numeric_limits<std::uint64_t>::max()), R"({"value0":18446744073709551615})");
@@ -187,10 +188,16 @@ TEST_CASE("json values") {
 		const std::string text = "\"q\" \\ \n\t\x01 \xC3\xA9 \xF0\x9F\x98\x80";
 		CHECK_EQ(save_json({}, "v", text), "{\n    \"v\": \"\\\"q\\\" \\\\ \\n\\t\\u0001 \xC3\xA9 \xF0\x9F\x98\x80\"\n}");
 		check_roundtrip<JSONArchives>(text);
+		check_roundtrip<JSONArchives>(std::u8string(text.begin(), text.end()));
+	}
+
+	SUBCASE("escaped characters load as UTF-8") {
+		CHECK_EQ(load_member<std::u8string>(R"({"v": "\u00e9 \ud83d\ude00"})"), u8"\u00E9 \U0001F600");
 	}
 
 	SUBCASE("strings keep their NUL characters") {
 		check_roundtrip<JSONArchives>(std::string("a\0b\0", 4));
+		check_roundtrip<JSONArchives>(std::u8string(u8"a\0b\0", 4));
 	}
 
 	SUBCASE("non-finite floating point values") {
@@ -280,6 +287,7 @@ TEST_CASE("json errors") {
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<bool>(R"({"v": 1})")), "Expected JSON bool, found a number.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<double>(R"({"v": null})")), "Expected JSON number, found null.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<std::string>(R"({"v": {}})")), "Expected JSON string, found an object.", vide::Exception);
+		CHECK_THROWS_WITH_AS((std::ignore = load_member<std::u8string>(R"({"v": [1]})")), "Expected JSON string, found an array.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<Point>(R"({"v": 1})")), "Expected JSON object or array, found a number.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<long double>(R"({"v": 1.5})")), "Expected JSON string, found a number.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load_member<long double>(R"({"v": "1.5x"})")), "JSON string '1.5x' is not a valid long double.", vide::Exception);

@@ -87,6 +87,7 @@ TEST_CASE("xml layout") {
 	CHECK_EQ(save_xml(Point{1, 2}), "<root><value0><x>1</x><value0>2</value0></value0></root>");
 	CHECK_EQ(save_xml(std::vector<int>{1, 2}), R"(<root><value0 size="dynamic"><value0>1</value0><value1>2</value1></value0></root>)");
 	CHECK_EQ(save_xml(std::string(" a<b ")), R"(<root><value0 xml:space="preserve"> a&lt;b </value0></root>)");
+	CHECK_EQ(save_xml(std::u8string(u8" a<b ")), R"(<root><value0 xml:space="preserve"> a&lt;b </value0></root>)");
 	CHECK_EQ(save_xml(true), "<root><value0>true</value0></root>");
 	CHECK_EQ(save_xml(std::int8_t{-7}), "<root><value0>-7</value0></root>");
 	CHECK_EQ(save_xml('c'), "<root><value0>c</value0></root>");
@@ -103,6 +104,7 @@ TEST_CASE("xml layout") {
 		const std::string text = "<a & \"b\" 'c'> \xC3\xA9 \xF0\x9F\x98\x80";
 		CHECK_EQ(save_xml(text), "<root><value0>&lt;a &amp; &quot;b&quot; &apos;c&apos;&gt; \xC3\xA9 \xF0\x9F\x98\x80</value0></root>");
 		check_roundtrip<XMLArchives>(text);
+		check_roundtrip<XMLArchives>(std::u8string(text.begin(), text.end()));
 	}
 
 	SUBCASE("element names are kept, valid XML names only") {
@@ -136,6 +138,7 @@ TEST_CASE("xml options") {
 	CHECK_EQ(save_xml(1.5, {.type_attributes = true}), "<root><value0>1.5</value0></root>"); // Values have none
 	CHECK(save_xml(Point{}, {.type_attributes = true}).starts_with(R"(<root><value0 type=")"));
 	CHECK(save_xml(std::string("a"), {.type_attributes = true}).starts_with(R"(<root><value0 type="std::)"));
+	CHECK(save_xml(std::u8string(u8"a"), {.type_attributes = true}).starts_with(R"(<root><value0 type="std::)"));
 
 	SUBCASE("indent") {
 		std::ostringstream os;
@@ -228,5 +231,6 @@ TEST_CASE("xml errors") {
 
 	SUBCASE("strings with a NUL character") {
 		CHECK_THROWS_WITH_AS((std::ignore = save<XMLArchives>(std::string("a\0b", 3))), "XML archives cannot store a string with a NUL character.", vide::Exception);
+		CHECK_THROWS_WITH_AS((std::ignore = save<XMLArchives>(std::u8string(u8"a\0b", 3))), "XML archives cannot store a string with a NUL character.", vide::Exception);
 	}
 }

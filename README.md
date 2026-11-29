@@ -283,7 +283,7 @@ Text archives complete their output on destruction, so keep them in a scope.
   node has children
 - Floating point values are written in the shortest form that loads back exactly, `long double` included (a
   string in JSON). Numbers are formatted and parsed independently of the locale
-- `char` strings are text; other character types are numbers, so `std::wstring` and `std::u16string` are arrays
+- `char` and `char8_t` strings are text; other character types are numbers, so `std::wstring` and `std::u16string` are arrays
 - Input archives parse the whole stream from its current position up front; it does not have to be seekable
 - Malformed input, a value of the wrong type and an integer out of the range of its type throw `vide::Exception`
 - XML cannot store the NUL character: saving a string that holds one throws. `char` `'\0'` is an empty element
@@ -674,6 +674,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Rename the `vide::arithmetic` concept to `vide::Arithmetic`
 - Breaking: Rename `ar.safe_to_reserve<T>()` to `ar.claim_reserve_budget<T>()`: it spends the budget it returns
 - Breaking: `std::stack`, `std::queue` and a `std::priority_queue` with an empty comparator (`std::less`, ...) store their underlying container without a node of their own, which changes their JSON and XML data
+- Breaking: `std::u8string` is text in JSON and XML instead of an array of numbers, which changes its JSON and XML data
 - Breaking: `types/std_queue.hpp` no longer includes `types/functional.hpp`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only

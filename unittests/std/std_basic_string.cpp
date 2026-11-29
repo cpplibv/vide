@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <tuple>
 
 #include <doctest/doctest.h>
@@ -24,9 +25,15 @@ TEST_CASE_TEMPLATE("std::basic_string", Ar, VIDE_ALL_ARCHIVES) {
 		check_roundtrip<Ar>(random_basic_string<char>(gen));
 	}
 
+	SUBCASE("char8_t") {
+		check_roundtrip<Ar>(random_basic_string<char8_t>(gen));
+		check_roundtrip<Ar>(std::u8string(u8"\u00E9 \U0001F600 text"));
+	}
+
 	SUBCASE("into a non-empty string") {
 		check_load_over<Ar>(random_basic_string<char>(gen), std::string(100, 'x'));
 		check_load_over<Ar>(std::string("ab"), random_basic_string<char>(gen));
+		check_load_over<Ar>(random_basic_string<char8_t>(gen), std::u8string(100, u8'x'));
 		check_load_over<Ar>(random_basic_string<char32_t>(gen), std::u32string(100, U'x'));
 		check_load_over<Ar>(std::tuple{ReserveBudgetSpender{}, random_basic_string<char32_t>(gen)},
 				std::tuple{ReserveBudgetSpender{}, std::u32string(3, U'x')});
@@ -35,10 +42,19 @@ TEST_CASE_TEMPLATE("std::basic_string", Ar, VIDE_ALL_ARCHIVES) {
 	SUBCASE("empty") {
 		check_roundtrip<Ar>(std::string{});
 		check_roundtrip<Ar>(std::string(""));
+		check_roundtrip<Ar>(std::u8string{});
 	}
 }
 
-// Text archives store them as arrays of numbers: only char strings are text
+// Same data in every archive, so either type loads what the other saved
+TEST_CASE_TEMPLATE("std::string and std::u8string", Ar, VIDE_ALL_ARCHIVES) {
+	const std::u8string utf8 = u8"\u00E9 \U0001F600 text";
+	const std::string narrow(utf8.begin(), utf8.end());
+	CHECK_EQ(load<Ar, std::u8string>(save<Ar>(narrow)), utf8);
+	CHECK_EQ(load<Ar, std::string>(save<Ar>(utf8)), narrow);
+}
+
+// Text archives store them as arrays of numbers: only char and char8_t strings are text
 TEST_CASE_TEMPLATE("std::basic_string of wide and unicode characters", Ar, VIDE_ALL_ARCHIVES) {
 	auto gen = test_rng();
 	check_roundtrip<Ar>(random_basic_string<wchar_t>(gen));
@@ -58,7 +74,7 @@ TEST_CASE_TEMPLATE("std::basic_string after the reserve budget is spent", Ar, VI
 
 TEST_CASE_TEMPLATE("std::basic_string truncated data", Ar, VIDE_ALL_ARCHIVES) {
 	auto gen = test_rng();
-	for_each_type<char, wchar_t, char16_t, char32_t>([&]<typename C> {
+	for_each_type<char, wchar_t, char8_t, char16_t, char32_t>([&]<typename C> {
 		const std::string data = save<Ar>(random_basic_string<C>(gen));
 		// Trailing whitespace of text is no content; every byte of binary data is
 		const std::size_t content_size = Ar::input::is_text_archive ? data.find_last_not_of(" \t\r\n") + 1 : data.size();
@@ -70,7 +86,7 @@ TEST_CASE_TEMPLATE("std::basic_string truncated data", Ar, VIDE_ALL_ARCHIVES) {
 }
 
 TEST_CASE_TEMPLATE("std::basic_string with a forged size", Ar, VIDE_ALL_BINARY_ARCHIVES) {
-	for_each_type<char, wchar_t, char16_t, char32_t>([&]<typename C> {
+	for_each_type<char, wchar_t, char8_t, char16_t, char32_t>([&]<typename C> {
 		const auto data = forged_size_data<Ar>(forged_size, C{'A'});
 		CHECK_THROWS_AS((std::ignore = load<Ar, std::basic_string<C>>(data)), vide::Exception);
 	});
@@ -83,6 +99,8 @@ TEST_CASE("xml string whitespace and markup") {
 			" &gt; > ]]> ", " < <]>] &lt; ", " &amp; &   "}) {
 		CAPTURE(text);
 		check_roundtrip<XMLArchives>(std::string(text));
+		const std::string_view view(text);
+		check_roundtrip<XMLArchives>(std::u8string(view.begin(), view.end()));
 	}
 }
 

@@ -207,7 +207,8 @@ public:
 		finishNode();
 	}
 
-	// Other character types are containers of numbers: wchar_t has no encoding to convert from
+	// char and char8_t strings are text; other character types are containers of numbers: wchar_t has no
+	// encoding to convert from
 	template <class As, class Traits, class Alloc>
 	VIDE_FORCE_INLINE void process_as(As&, const std::basic_string<char, Traits, Alloc>& value) {
 		if (value.find('\0') != std::basic_string<char, Traits, Alloc>::npos)
@@ -216,6 +217,17 @@ public:
 		startNode();
 		insertType<std::basic_string<char, Traits, Alloc>>();
 		writeText(value);
+		finishNode();
+	}
+
+	template <class As, class Traits, class Alloc>
+	VIDE_FORCE_INLINE void process_as(As&, const std::basic_string<char8_t, Traits, Alloc>& value) {
+		if (value.find(u8'\0') != std::basic_string<char8_t, Traits, Alloc>::npos)
+			detail::throw_exception("XML archives cannot store a string with a NUL character.");
+
+		startNode();
+		insertType<std::basic_string<char8_t, Traits, Alloc>>();
+		writeText(std::string_view(reinterpret_cast<const char*>(value.data()), value.size()));
 		finishNode();
 	}
 };
@@ -362,6 +374,16 @@ public:
 	VIDE_FORCE_INLINE void process_as(As&, std::basic_string<char, Traits, Alloc>& value) {
 		const auto text = detail::xml_text(takeNext());
 		value.assign(text.data(), text.size());
+	}
+
+	template <class As, class Traits, class Alloc>
+	VIDE_FORCE_INLINE void process_as(As&, std::basic_string<char8_t, Traits, Alloc>& value) {
+		const auto text = detail::xml_text(takeNext());
+		// A byte copy on purpose: char8_t may not alias the char buffer of the parser, memcpy does not alias
+		value.resize_and_overwrite(text.size(), [&](char8_t* data, auto size) {
+			std::memcpy(data, text.data(), size);
+			return size;
+		});
 	}
 };
 

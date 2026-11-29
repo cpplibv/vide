@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <istream>
 #include <iterator>
 #include <limits>
@@ -243,11 +244,18 @@ public:
 		writeValue(value);
 	}
 
-	// Other character types are containers of numbers: wchar_t has no encoding to convert from
+	// char and char8_t strings are text; other character types are containers of numbers: wchar_t has no
+	// encoding to convert from
 	template <class As, class Traits, class Alloc>
 	VIDE_FORCE_INLINE void process_as(As&, const std::basic_string<char, Traits, Alloc>& value) {
 		beginValue();
 		writeString(value);
+	}
+
+	template <class As, class Traits, class Alloc>
+	VIDE_FORCE_INLINE void process_as(As&, const std::basic_string<char8_t, Traits, Alloc>& value) {
+		beginValue();
+		writeString(std::string_view(reinterpret_cast<const char*>(value.data()), value.size()));
 	}
 };
 
@@ -440,6 +448,18 @@ public:
 		if (!source.IsString())
 			throwMismatch("string", source);
 		value.assign(source.GetString(), source.GetStringLength());
+	}
+
+	template <class As, class Traits, class Alloc>
+	VIDE_FORCE_INLINE void process_as(As&, std::basic_string<char8_t, Traits, Alloc>& value) {
+		const Value& source = takeNext();
+		if (!source.IsString())
+			throwMismatch("string", source);
+		// A byte copy on purpose: char8_t may not alias the char buffer of the parser, memcpy does not alias
+		value.resize_and_overwrite(source.GetStringLength(), [&](char8_t* data, auto size) {
+			std::memcpy(data, source.GetString(), size);
+			return size;
+		});
 	}
 };
 

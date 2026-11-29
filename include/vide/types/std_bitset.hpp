@@ -5,6 +5,8 @@
 #pragma once
 
 #include <vide/details/throw.hpp>
+#include <vide/exception.hpp>
+#include <vide/macros.hpp>
 #include <vide/serializer.hpp>
 #include <vide/types/enum.hpp>
 #include <vide/types/std_string.hpp>
@@ -32,12 +34,23 @@ enum class [[=vide::enumerators]] type : std::uint8_t {
 constexpr inline std::size_t ulong_bits = std::numeric_limits<unsigned long>::digits;
 constexpr inline std::size_t ullong_bits = std::numeric_limits<unsigned long long>::digits;
 
+// Template and VIDE_NOINLINE only to improve compile time
+template <class = void>
+[[noreturn]] VIDE_NOINLINE void throw_bit_past_size(std::size_t size) {
+	throw Exception("Invalid bitset data: a set bit past the " + std::to_string(size) + " bits of the bitset.");
+}
+
+template <class = void>
+[[noreturn]] VIDE_NOINLINE void throw_string_length_mismatch(std::size_t length, std::size_t size) {
+	throw Exception("Invalid bitset data string of " + std::to_string(length) + " characters for a bitset of " + std::to_string(size) + " bits.");
+}
+
 /// bitset<N> from a stored ulong or ullong. Throws for a bit past N: the value is not one a bitset<N> saved
 template <std::size_t N>
 [[nodiscard]] std::bitset<N> from_integer(unsigned long long value) {
 	if constexpr (N < ullong_bits)
 		if (value >> N != 0)
-			detail::throw_exception("Invalid bitset data: a set bit past the size of the bitset");
+			throw_bit_past_size(N);
 	return std::bitset<N>(value);
 }
 
@@ -100,7 +113,9 @@ struct serializer<std::bitset<N>> {
 			case bitset_detail::type::string: {
 				std::string text;
 				ar.nvp("data", text);
-				if (text.size() != N || !std::ranges::all_of(text, [](char c) { return c == '0' || c == '1'; }))
+				if (text.size() != N)
+					bitset_detail::throw_string_length_mismatch(text.size(), N);
+				if (!std::ranges::all_of(text, [](char c) { return c == '0' || c == '1'; }))
 					detail::throw_exception("Invalid bitset data string");
 				bits = std::bitset<N>(text);
 				break;

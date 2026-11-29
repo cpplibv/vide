@@ -1,15 +1,27 @@
 #pragma once
 
-#include <vide/details/throw.hpp>
+#include <vide/exception.hpp>
+#include <vide/macros.hpp>
 #include <vide/serializer.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <ranges>
+#include <string>
 #include <variant>
 
 
 namespace vide { // --------------------------------------------------------------------------------
+
+namespace detail {
+
+// Template and VIDE_NOINLINE only to improve compile time
+template <class = void>
+[[noreturn]] VIDE_NOINLINE void throw_variant_index_out_of_range(std::size_t index, std::size_t alternatives) {
+	throw Exception("Invalid 'index' " + std::to_string(index) + " when deserializing std::variant of " + std::to_string(alternatives) + " alternatives.");
+}
+
+} // namespace detail
 
 template <>
 struct serializer<std::monostate> {
@@ -34,7 +46,7 @@ struct serializer<std::variant<Types...>> {
 			std::uint8_t index;
 			ar.nvp("type", index);
 			if (index >= sizeof...(Types))
-				detail::throw_exception("Invalid 'index' when deserializing std::variant");
+				detail::throw_variant_index_out_of_range(index, sizeof...(Types));
 
 			template for (constexpr std::size_t I : std::views::indices(sizeof...(Types))) {
 				if (I == index) {

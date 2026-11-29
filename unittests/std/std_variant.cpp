@@ -31,5 +31,5 @@ TEST_CASE_TEMPLATE("std::variant", Ar, VIDE_ALL_ARCHIVES) {
 TEST_CASE_TEMPLATE("std::variant with an alternative index out of range throws", Ar, VIDE_ALL_ARCHIVES) {
 	const std::string data = save<Ar>(std::variant<int, double, char>{'c'});
 	CHECK_THROWS_WITH_AS((std::ignore = load<Ar, std::variant<int, double>>(data)),
-			"Invalid 'index' when deserializing std::variant", vide::Exception);
+			"Invalid 'index' 2 when deserializing std::variant of 2 alternatives.", vide::Exception);
 }

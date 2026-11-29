@@ -38,7 +38,7 @@ TEST_CASE_TEMPLATE("std::bitset", Ar, VIDE_ALL_ARCHIVES) {
 
 TEST_CASE("std::bitset text data that is not a bit string") {
 	// "type": 2 selects the string representation
-	CHECK_THROWS_WITH_AS((std::ignore = load<JSONArchives, std::bitset<65>>(R"({"value0": {"type": 2, "data": "01x"}})")),
+	CHECK_THROWS_WITH_AS((std::ignore = load<JSONArchives, std::bitset<3>>(R"({"value0": {"type": 2, "data": "01x"}})")),
 			"Invalid bitset data string", vide::Exception);
 }
 
@@ -49,14 +49,14 @@ TEST_CASE("std::bitset text data") {
 
 	SUBCASE("a set bit past the size of the bitset") {
 		CHECK_THROWS_WITH_AS((std::ignore = load<JSONArchives, std::bitset<8>>(R"({"value0": {"type": 0, "data": 256}})")),
-				"Invalid bitset data: a set bit past the size of the bitset", vide::Exception);
+				"Invalid bitset data: a set bit past the 8 bits of the bitset.", vide::Exception);
 		CHECK_THROWS_WITH_AS((std::ignore = load<JSONArchives, std::bitset<40>>(R"({"value0": {"type": 1, "data": 1099511627776}})")),
-				"Invalid bitset data: a set bit past the size of the bitset", vide::Exception);
+				"Invalid bitset data: a set bit past the 40 bits of the bitset.", vide::Exception);
 	}
 
 	SUBCASE("a bit string of another length") {
 		const std::string bits(64, '1');
 		CHECK_THROWS_WITH_AS((std::ignore = load<JSONArchives, std::bitset<65>>(R"({"value0": {"type": 2, "data": ")" + bits + R"("}})")),
-				"Invalid bitset data string", vide::Exception);
+				"Invalid bitset data string of 64 characters for a bitset of 65 bits.", vide::Exception);
 	}
 }

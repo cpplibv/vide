@@ -689,6 +689,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Improve: Serializing an enum known only from an opaque declaration (`enum class E;`) is a compile error instead of skipping its domain validation
 - Improve: Serializing a `std::unique_ptr<T[]>` is a compile error that names the type
 - Improve: Loading a `std::bitset` throws on data with a set bit past its size or a bit string of another length
+- Improve: The load errors of `std::bitset` and `std::variant` name the sizes involved: the bitset size, the bit string length, the stored index and the alternative count
 - Improve: Loading a boost `flat_set` or `flat_multiset` reserves its memory up front
 - Improve: Compile errors name the types involved for clashing member serializers, clashing or (strict mode) missing enum domains, raw pointers and smart pointers over `VIDE_SMART_PTR_MAX_SIZE`
 - Add: `VIDE_DIAGNOSTIC_COLORS=1` colors the type names in compile errors

@@ -49,7 +49,8 @@ TEST_CASE_TEMPLATE("std::inplace_vector", Ar, VIDE_ALL_ARCHIVES) {
 	}
 
 	SUBCASE("more elements than the capacity") {
-		CHECK_THROWS_AS((std::ignore = roundtrip_as<Ar, std::inplace_vector<int, 3>>(std::vector<int>{1, 2, 3, 4})), vide::Exception);
+		CHECK_THROWS_WITH_AS((std::ignore = roundtrip_as<Ar, std::inplace_vector<int, 3>>(std::vector<int>{1, 2, 3, 4})),
+				"Invalid std::inplace_vector data: 4 elements exceed its capacity of 3.", vide::Exception);
 		CHECK_THROWS_AS((std::ignore = roundtrip_as<Ar, std::inplace_vector<std::string, 3>>(std::vector<std::string>{"a", "b", "c", "d"})), vide::Exception);
 		CHECK_THROWS_AS((std::ignore = roundtrip_as<Ar, std::inplace_vector<int, 0>>(std::vector<int>{1})), vide::Exception);
 	}

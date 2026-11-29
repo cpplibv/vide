@@ -52,8 +52,11 @@ template <typename T>
 	} else if constexpr (is_pair<T>) {
 		// Sequenced on purpose: the order of evaluation in a braced initializer is fixed, unlike in a call
 		return T{random_value<std::remove_const_t<typename T::first_type>>(gen), random_value<typename T::second_type>(gen)};
-	} else if constexpr (std::floating_point<T>) {
+	} else if constexpr (std::same_as<T, float> || std::same_as<T, double> || std::same_as<T, long double>) {
 		return std::uniform_real_distribution<T>(-10000.0, 10000.0)(gen);
+	} else if constexpr (std::floating_point<T>) {
+		// uniform_real_distribution takes the standard types only (float16_t is a hard error), drawn as double
+		return static_cast<T>(std::uniform_real_distribution<double>(-10000.0, 10000.0)(gen));
 	} else if constexpr (std::integral<T> && sizeof(T) == sizeof(char)) {
 		// uniform_int_distribution is undefined for char sized types (bool included)
 		return static_cast<T>(std::uniform_int_distribution<std::int64_t>(

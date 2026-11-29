@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <limits>
 #include <random>
+#include <stdfloat>
 #include <string>
 
 #include <doctest/doctest.h>
@@ -45,6 +46,17 @@ TEST_CASE_TEMPLATE("arithmetic types", Ar, VIDE_ALL_ARCHIVES) {
 		check_roundtrip<Ar>(std::numeric_limits<long double>::lowest());
 		check_roundtrip<Ar>(std::numeric_limits<long double>::max());
 		check_roundtrip<Ar>(std::numeric_limits<long double>::denorm_min());
+	}
+
+	SUBCASE("extended floating point") {
+		for_each_type<std::float16_t, std::bfloat16_t>([&]<typename T> {
+			for (int i = 0; i < values_per_type; ++i)
+				check_roundtrip<Ar>(random_value<T>(gen));
+			check_roundtrip<Ar>(std::numeric_limits<T>::lowest());
+			check_roundtrip<Ar>(std::numeric_limits<T>::max());
+			check_roundtrip<Ar>(std::numeric_limits<T>::min());
+			check_roundtrip<Ar>(std::numeric_limits<T>::denorm_min());
+		});
 	}
 
 	SUBCASE("character types") { // Numbers in text archives, except char

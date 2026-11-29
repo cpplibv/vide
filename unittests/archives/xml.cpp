@@ -6,6 +6,7 @@
 #include <istream>
 #include <limits>
 #include <sstream>
+#include <stdfloat>
 #include <streambuf>
 #include <string>
 #include <tuple>
@@ -96,6 +97,8 @@ TEST_CASE("xml layout") {
 	SUBCASE("floating point values take the shortest text that loads back exactly") {
 		CHECK_EQ(save_xml(0.1), "<root><value0>0.1</value0></root>");
 		CHECK_EQ(save_xml(0.1f), "<root><value0>0.1</value0></root>");
+		CHECK_EQ(save_xml(std::float16_t(0.1f)), "<root><value0>0.1</value0></root>"); // Shortest in its own type, JSON widens to double
+		CHECK_EQ(save_xml(std::bfloat16_t(0.1f)), "<root><value0>0.1</value0></root>");
 		CHECK_EQ(save_xml(1e100), "<root><value0>1e+100</value0></root>");
 		CHECK_EQ(save_xml(-std::numeric_limits<double>::infinity()), "<root><value0>-inf</value0></root>");
 	}

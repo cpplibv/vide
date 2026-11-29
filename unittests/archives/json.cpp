@@ -10,6 +10,7 @@
 #include <istream>
 #include <limits>
 #include <sstream>
+#include <stdfloat>
 #include <streambuf>
 #include <string>
 #include <tuple>
@@ -148,6 +149,12 @@ TEST_CASE("json layout") {
 
 	SUBCASE("long double is a string to keep its precision") {
 		CHECK_EQ(json(0.5L), R"({"value0":"0.5"})");
+	}
+
+	SUBCASE("extended floating point is a number, widened to double") {
+		CHECK_EQ(json(std::float16_t(0.5f)), R"({"value0":0.5})");
+		CHECK_EQ(json(std::bfloat16_t(0.5f)), R"({"value0":0.5})");
+		CHECK_EQ(json(std::float16_t(0.1f)), R"({"value0":0.0999755859375})");
 	}
 
 	SUBCASE("a container at the root makes the root an array") {

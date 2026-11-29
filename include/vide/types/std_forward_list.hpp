@@ -20,7 +20,7 @@ struct serializer<std::forward_list<T, A>> {
 			for (const auto& i : forward_list)
 				ar(i);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			const auto size = ar.size_tag();
 			const auto reservable = ar.template safe_to_reserve<T>(size);
 

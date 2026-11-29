@@ -30,7 +30,7 @@ struct serializer<std::variant<Types...>> {
 				ar.nvp("value", value);
 			}, variant);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			std::uint8_t index;
 			ar.nvp("type", index);
 			if (index >= sizeof...(Types))

@@ -220,7 +220,7 @@ struct vide::serializer<SpecializedMinimalSplit> {
 		if constexpr (Archive::is_output) {
 			ar(var.x);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			std::string str;
 			ar(str);
 			var.x = std::move(str);
@@ -322,7 +322,7 @@ struct vide::serializer<ArchiveDependentSpecialized> {
 			if constexpr (Archive::is_output) {
 				ar(std::to_string(var.x));
 
-			} else { // --- Archive::is_input ---
+			} else { // Archive::is_input ---
 				std::string str;
 				ar(str);
 				var.x = std::stoi(str);

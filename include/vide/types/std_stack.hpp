@@ -30,7 +30,7 @@ struct serializer<std::stack<T, C>> {
 		if constexpr (Archive::is_output) {
 			ar.nvp("container", stack_detail::container(stack));
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			C container;
 			ar.nvp("container", container);
 			stack = std::stack<T, C>(std::move(container));

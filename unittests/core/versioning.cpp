@@ -122,7 +122,7 @@ struct vide::serializer<SpecializedSplit> {
 			ar(value.x);
 			value.seen.saved = version;
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			ar(value.x);
 			value.seen.loaded = version;
 		}

@@ -21,7 +21,7 @@ struct serializer<std::vector<T, A>> {
 				for (const auto& v : vector)
 					ar(v);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			const auto size = ar.size_tag();
 			if constexpr (Archive::template supports_binary<T>) {
 				ar.template validate_read_size<T>(size);
@@ -59,7 +59,7 @@ struct serializer<std::vector<bool, A>> {
 			for (const auto v : vector)
 				ar(static_cast<bool>(v));
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			const auto size = ar.size_tag();
 
 			// Packed storage: 8 elements per byte of budget

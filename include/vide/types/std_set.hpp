@@ -16,7 +16,7 @@ struct serializer<std::set<K, C, A>> {
 		if constexpr (Archive::is_output) {
 			::vide::implementation_set_save(ar, set);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			::vide::implementation_set_load(ar, set);
 		}
 	}
@@ -29,7 +29,7 @@ struct serializer<std::multiset<K, C, A>> {
 		if constexpr (Archive::is_output) {
 			::vide::implementation_set_save(ar, multiset);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			::vide::implementation_set_load(ar, multiset);
 		}
 	}

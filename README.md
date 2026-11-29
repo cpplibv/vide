@@ -618,11 +618,9 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 
 ## Roadmap
 
-- Reflection: comprehensive reflection based serialization and metaprogramming
 - Detailed error reports with serialization stack and archive position, also for validation
 - Visitor / foreach algorithms over serializable types
-- Archive wide and scoped versions: `ar.archive_version(...)`, `ar.scope_version(...)`
-- Maybe: context variables passed as additional serializer arguments
+- Archive-wide and/or scoped versions: `ar.archive_version(...)`, `ar.scope_version(...)`
 
 ## Release notes
 

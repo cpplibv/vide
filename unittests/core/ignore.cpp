@@ -39,7 +39,7 @@ struct Ignoring {
 		if constexpr (Archive::is_output) {
 			ar.nvp("named", named);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			ar.template nvp_ignore<int>("named");
 			named = v0 + 2;
 		}
@@ -47,7 +47,7 @@ struct Ignoring {
 		if constexpr (Archive::is_output) {
 			ar(unnamed);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			ar.template ignore<int>();
 			unnamed = v0 + 4;
 		}

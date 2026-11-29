@@ -153,7 +153,7 @@ struct access {
 			add(has_member_save_minimal<Archive, T>, "save_minimal(ar)");
 			add(has_member_save_minimal_versioned<Archive, T>, "save_minimal(ar, version)");
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			add(has_member_load<Archive, T>, "load(ar)");
 			add(has_member_load_versioned<Archive, T>, "load(ar, version)");
 			add(has_member_load_minimal<Archive, T>, "load_minimal(ar, value)");
@@ -190,7 +190,7 @@ struct access {
 			else
 				ar(std::as_const(var).VIDE_FUNCTION_NAME_SAVE_MINIMAL(ar, version));
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			if constexpr (has_member_load<Archive, T>) {
 				var.VIDE_FUNCTION_NAME_LOAD(ar);
 			} else if constexpr (has_member_load_versioned<Archive, T>) {

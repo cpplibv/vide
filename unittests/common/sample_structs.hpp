@@ -90,7 +90,7 @@ struct vide::serializer<StructExternalSplit> {
 		if constexpr (Archive::is_output) {
 			ar(s.x)(s.y);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			int loaded_x;
 			int loaded_y;
 			ar(loaded_x)(loaded_y);

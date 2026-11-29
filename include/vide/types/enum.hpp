@@ -380,7 +380,7 @@ struct serializer<T> {
 			enum_domain::verify(var);
 			ar(std::to_underlying(var));
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			std::underlying_type_t<T> value;
 			ar(value);
 			var = T{value};

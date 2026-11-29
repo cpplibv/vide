@@ -99,7 +99,7 @@ struct serializer<std::bitset<N>> {
 				}
 			}
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			bitset_detail::type t;
 			ar.nvp("type", t);
 

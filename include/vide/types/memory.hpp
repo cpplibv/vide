@@ -34,7 +34,7 @@ struct serializer<std::shared_ptr<T>> {
 				ar.nvp("data", *objectAddress);
 			}
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			std::uint32_t ref;
 			ar.nvp("ref", ref);
 			if (ref == 0) {
@@ -73,7 +73,7 @@ struct serializer<std::unique_ptr<T, D>> {
 
 			ar.nvp("data", *var);
 
-		} else if constexpr (!detail::loadable_deleter<T, D>) { // --- Archive::is_input ---
+		} else if constexpr (!detail::loadable_deleter<T, D>) { // Archive::is_input ---
 			static_assert(false, detail::custom_deleter_load_message<T, D>());
 		} else {
 			bool valid;
@@ -104,7 +104,7 @@ struct serializer<std::weak_ptr<T>> {
 		if constexpr (Archive::is_output) {
 			ar(var.lock());
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			std::shared_ptr<T> value;
 			ar(value);
 			var = std::move(value);

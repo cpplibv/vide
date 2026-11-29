@@ -22,7 +22,7 @@ struct serializer<std::valarray<T>> {
 				for (const auto& i : valarray)
 					ar(i);
 
-		} else { // --- Archive::is_input ---
+		} else { // Archive::is_input ---
 			const auto size = ar.size_tag();
 
 			if constexpr (Archive::template supports_binary<T>) {

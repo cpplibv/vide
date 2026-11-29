@@ -331,7 +331,7 @@ is pulled in implicitly.
 
 | Header in `vide/types/` | Types |
 |---|---|
-| `std_vector`, `std_array`, `std_deque`, `std_list`, `std_forward_list`, `std_valarray` | Sequence containers |
+| `std_vector`, `std_inplace_vector`, `std_array`, `std_deque`, `std_list`, `std_forward_list`, `std_valarray` | Sequence containers |
 | `std_map`, `std_set`, `std_unordered_map`, `std_unordered_set` | Associative containers, `multi` variants included |
 | `std_flat_map`, `std_flat_set` | `std::flat_(multi)map`, `flat_(multi)set` |
 | `std_queue`, `std_stack` | Container adaptors, `priority_queue` included |
@@ -679,6 +679,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations
 - Add: boost `flat_multiset` serializer
 - Add: `std::flat_map`, `std::flat_multimap`, `std::flat_set` and `std::flat_multiset` serializers
+- Add: `std::inplace_vector` serializer; loading more elements than its capacity throws
 - Add: Reflection based serialization of bit-fields; a loaded value too wide for its bit-field throws
 - Add: `VIDE_FORCE_INLINE`, always inlining the archive plumbing in debug builds too; define it empty to turn it off
 - Improve: Faster compilation of serializer lookup and polymorphic registration

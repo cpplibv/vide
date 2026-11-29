@@ -59,3 +59,22 @@ TEST_CASE_TEMPLATE("std::expected", Ar, VIDE_ALL_ARCHIVES) {
 		CHECK(loaded_void.has_value());
 	}
 }
+
+TEST_CASE_TEMPLATE("std::unexpected", Ar, VIDE_ALL_ARCHIVES) {
+	auto gen = test_rng();
+
+	SUBCASE("roundtrip") {
+		check_load_over<Ar>(std::unexpected{1}, std::unexpected{2});
+		check_load_over<Ar>(std::unexpected{std::string("failed")}, std::unexpected{std::string("other, longer error")});
+		check_load_over<Ar>(std::unexpected{std::string()}, std::unexpected{std::string("other")});
+		check_load_over<Ar>(std::unexpected{std::optional<long>{3}}, std::unexpected{std::optional<long>{}});
+		for_each_sample_struct([&]<typename S> {
+			check_load_over<Ar>(std::unexpected{random_value<S>(gen)}, std::unexpected{random_value<S>(gen)});
+		});
+	}
+
+	SUBCASE("stored as its error") {
+		CHECK_EQ(save<Ar>(std::unexpected{5}), save<Ar>(5));
+		CHECK_EQ(save<Ar>(std::unexpected{std::string("failed")}), save<Ar>(std::string("failed")));
+	}
+}

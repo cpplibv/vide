@@ -690,6 +690,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: `std::flat_map`, `std::flat_multimap`, `std::flat_set` and `std::flat_multiset` serializers
 - Add: `std::inplace_vector` serializer; loading more elements than its capacity throws
 - Add: `std::expected` serializer, `std::expected<void, E>` included
+- Add: `std::unexpected` serializer, stored as its bare error
 - Add: `std::filesystem::path` serializer, stored as its generic format UTF-8 string; a path that is not valid UTF-8 throws
 - Add: Reflection based serialization of bit-fields; a loaded value too wide for its bit-field throws
 - Add: `VIDE_FORCE_INLINE`, always inlining the archive plumbing in debug builds too; define it empty to turn it off

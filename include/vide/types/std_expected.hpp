@@ -37,4 +37,16 @@ struct serializer<std::expected<T, E>> {
 	}
 };
 
+/// Stored as its bare error: std::unexpected{5} -> 5. Not default constructible, so it loads only over an existing
+/// object; std::vector<std::unexpected<E>> or std::optional<std::unexpected<E>> cannot load
+template <typename E>
+struct serializer<std::unexpected<E>> {
+	static constexpr bool minimal = true;
+
+	template <class Archive>
+	static void serialize(Archive& ar, std::unexpected<E>& unexpected, std::uint32_t) {
+		ar(unexpected.error());
+	}
+};
+
 } // namespace vide --------------------------------------------------------------------------------

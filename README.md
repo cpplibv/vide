@@ -335,7 +335,7 @@ is pulled in implicitly.
 | `std_map`, `std_set`, `std_unordered_map`, `std_unordered_set` | Associative containers, `multi` variants included |
 | `std_flat_map`, `std_flat_set` | `std::flat_(multi)map`, `flat_(multi)set` |
 | `std_queue`, `std_stack` | Container adaptors, `priority_queue` included |
-| `std_string`, `std_pair`, `std_tuple`, `std_optional`, `std_variant` | Utilities |
+| `std_string`, `std_pair`, `std_tuple`, `std_optional`, `std_variant`, `std_expected` | Utilities |
 | `std_atomic`, `std_bitset`, `std_chrono`, `std_complex`, `functional` | Other std types |
 | `memory` | `unique_ptr`, `shared_ptr`, `weak_ptr`, custom smart pointers |
 | `polymorphic` | Smart pointers to polymorphic types |
@@ -682,6 +682,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: boost `flat_multiset` serializer
 - Add: `std::flat_map`, `std::flat_multimap`, `std::flat_set` and `std::flat_multiset` serializers
 - Add: `std::inplace_vector` serializer; loading more elements than its capacity throws
+- Add: `std::expected` serializer, `std::expected<void, E>` included
 - Add: Reflection based serialization of bit-fields; a loaded value too wide for its bit-field throws
 - Add: `VIDE_FORCE_INLINE`, always inlining the archive plumbing in debug builds too; define it empty to turn it off
 - Improve: Faster compilation of serializer lookup and polymorphic registration

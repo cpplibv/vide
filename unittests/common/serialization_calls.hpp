@@ -139,6 +139,11 @@ void count_instances(const T& value, std::size_t& count, std::unordered_set<cons
 		std::apply([&](const auto&... members) { (count_instances<S>(members, count, visited_pointees), ...); }, value);
 	} else if constexpr (requires { std::visit([](const auto&) {}, value); }) {
 		std::visit([&](const auto& member) { count_instances<S>(member, count, visited_pointees); }, value);
+	} else if constexpr (requires { value.has_value(); value.error(); }) { // std::expected, void value included
+		if (!value)
+			count_instances<S>(value.error(), count, visited_pointees);
+		else if constexpr (!std::is_void_v<typename T::value_type>)
+			count_instances<S>(*value, count, visited_pointees);
 	} else if constexpr (requires { static_cast<bool>(value); *value; } && !std::is_arithmetic_v<T>) {
 		// A pointee shared by several pointers counts once
 		if (value && visited_pointees.insert(std::addressof(*value)).second)
@@ -163,8 +168,8 @@ void count_instances(const T& value, std::size_t& count, std::unordered_set<cons
 
 } // namespace detail
 
-/// Number of S objects in value: as elements, pair / tuple members, optional and variant contents, container adapter
-/// elements, pointees (each once), base subobjects (virtual ones once) and data members of other classes
+/// Number of S objects in value: as elements, pair / tuple members, optional, variant and expected contents, container
+/// adapter elements, pointees (each once), base subobjects (virtual ones once) and data members of other classes
 template <typename S, typename T>
 [[nodiscard]] std::size_t count_instances(const T& value) {
 	std::size_t count = 0;

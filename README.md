@@ -271,6 +271,7 @@ Deferred values are stored without a name, in the order they were deferred; save
 | `vide/archive/binary.hpp` | `BinaryOutputArchive`, `BinaryInputArchive` | Fastest and most compact; same endianness only |
 | `vide/archive/portable_binary.hpp` | `PortableBinaryOutputArchive`, `PortableBinaryInputArchive` | Binary, big endian on every machine |
 | `vide/archive/proxy_archive.hpp` | `ProxyArchive<CRTP, Ar>` | Base for [proxy archives](#proxy-archives) |
+| `vide/archive/fwd.hpp` | All of the above | Forward declarations only |
 
 Text archives complete their output on destruction, so keep them in a scope.
 
@@ -699,6 +700,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: `std::equal_to`, `std::not_equal_to`, `std::compare_three_way`, `std::ranges` comparison and `std::hash` serializers; they store nothing
 - Add: Reflection based serialization of bit-fields; a loaded value too wide for its bit-field throws
 - Add: `VIDE_FORCE_INLINE`, always inlining the archive plumbing in debug builds too; define it empty to turn it off
+- Add: `vide/archive/fwd.hpp` with forward declarations of every archive
 - Improve: Faster compilation of serializer lookup and polymorphic registration
 - Improve: Shallower call stacks, easier to step through in a debugger
 - Improve: Faster portable binary on little endian machines

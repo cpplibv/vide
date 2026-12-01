@@ -1,5 +1,6 @@
 #pragma once
 
+#include <vide/archive/fwd.hpp>
 #include <vide/concept.hpp>
 #include <vide/details/text_value.hpp>
 #include <vide/details/throw.hpp>

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <vide/archive/fwd.hpp>
 #include <vide/binary_data.hpp>
 #include <vide/binary_serializable_type.hpp>
 #include <vide/details/binary_stream.hpp>

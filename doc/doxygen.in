@@ -5,7 +5,7 @@ PROJECT_NUMBER         = @PROJECT_VERSION@
 PROJECT_BRIEF          = "A header-only C++26 serialization library"
 OUTPUT_DIRECTORY       = @CMAKE_CURRENT_BINARY_DIR@
 
-# "include/vide/types/std_vector.hpp" -> "vide/types/std_vector.hpp", the path as included
+# "include/vide/type/std_vector.hpp" -> "vide/type/std_vector.hpp", the path as included
 STRIP_FROM_PATH        = @PROJECT_SOURCE_DIR@/include @PROJECT_SOURCE_DIR@
 STRIP_FROM_INC_PATH    = @PROJECT_SOURCE_DIR@/include
 BUILTIN_STL_SUPPORT    = YES

@@ -9,8 +9,8 @@ change log are in the <a href="https://github.com/cpplibv/vide#readme">README</a
 \section entry_points Entry points
 
 - vide::serializer - the only serialization entry point; specialize it for types you cannot modify
-- vide/archives/ - the archives: binary, portable binary, JSON, XML and the proxy archive base
-- vide/types/ - serializers of the standard library, boost flat containers, smart pointers, polymorphism, enums
+- vide/archive/ - the archives: binary, portable binary, JSON, XML and the proxy archive base
+- vide/type/ - serializers of the standard library, boost flat containers, smart pointers, polymorphism, enums
   and reflection
 - vide/macros.hpp - user overridable configuration
 

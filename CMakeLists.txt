@@ -117,7 +117,7 @@ endif ()
 
 if (VIDE_BUILD_TESTS)
 	enable_testing()
-	add_subdirectory(unittests)
+	add_subdirectory(test)
 endif ()
 
 if (VIDE_BUILD_SANDBOX)

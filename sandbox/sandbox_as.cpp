@@ -1,19 +1,19 @@
-#include <vide/archives/binary.hpp>
-#include <vide/archives/json.hpp>
-#include <vide/archives/proxy_archive.hpp>
-#include <vide/archives/xml.hpp>
+#include <vide/archive/binary.hpp>
+#include <vide/archive/json.hpp>
+#include <vide/archive/proxy_archive.hpp>
+#include <vide/archive/xml.hpp>
 
 #include <vide/base_class.hpp>
 #include <vide/vide.hpp>
 
-#include <vide/types/memory.hpp>
-#include <vide/types/std_array.hpp>
-#include <vide/types/std_bitset.hpp>
-#include <vide/types/std_complex.hpp>
-#include <vide/types/std_map.hpp>
-#include <vide/types/std_pair.hpp>
-#include <vide/types/std_string.hpp>
-#include <vide/types/std_vector.hpp>
+#include <vide/type/memory.hpp>
+#include <vide/type/std_array.hpp>
+#include <vide/type/std_bitset.hpp>
+#include <vide/type/std_complex.hpp>
+#include <vide/type/std_map.hpp>
+#include <vide/type/std_pair.hpp>
+#include <vide/type/std_string.hpp>
+#include <vide/type/std_vector.hpp>
 
 #include <sstream>
 #include <fstream>

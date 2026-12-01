@@ -14,13 +14,13 @@ chain_length = 20
 mode, count = sys.argv[1], int(sys.argv[2])
 assert mode in ("free", "member", "spec")
 
-out = ["""#include <vide/archives/binary.hpp>
-#include <vide/archives/json.hpp>
-#include <vide/archives/portable_binary.hpp>
-#include <vide/archives/xml.hpp>
-#include <vide/types/enum.hpp>
-#include <vide/types/std_string.hpp>
-#include <vide/types/std_vector.hpp>
+out = ["""#include <vide/archive/binary.hpp>
+#include <vide/archive/json.hpp>
+#include <vide/archive/portable_binary.hpp>
+#include <vide/archive/xml.hpp>
+#include <vide/type/enum.hpp>
+#include <vide/type/std_string.hpp>
+#include <vide/type/std_vector.hpp>
 
 #include <cstdint>
 #include <sstream>

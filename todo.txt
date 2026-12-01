@@ -25,6 +25,7 @@ Element validation
 		OR element substitute serializer
 	maybe also collapse the validators chain to a single composition (maybe even add operator && support)
 	container serialization is special
+	| Idea: Compare, KeyEqual, Hash can have validation
 
 
 

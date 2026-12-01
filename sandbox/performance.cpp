@@ -47,10 +47,10 @@
 #include <boost/serialization/string.hpp>
 #include <boost/serialization/base_object.hpp>
 
-#include <vide/archives/binary.hpp>
-#include <vide/types/std_map.hpp>
-#include <vide/types/std_string.hpp>
-#include <vide/types/std_vector.hpp>
+#include <vide/archive/binary.hpp>
+#include <vide/type/std_map.hpp>
+#include <vide/type/std_string.hpp>
+#include <vide/type/std_vector.hpp>
 
 //! Runs serialization to save data to an ostringstream
 /*! Used to time how long it takes to save data to an ostringstream.

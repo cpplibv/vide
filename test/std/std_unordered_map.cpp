@@ -1,0 +1,93 @@
+#include <vide/type/memory.hpp>
+#include <vide/type/std_string.hpp>
+#include <vide/type/std_unordered_map.hpp>
+#include <vide/type/std_vector.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "common/archives.hpp"
+#include "common/check_roundtrip.hpp"
+#include "common/random.hpp"
+#include "common/roundtrip.hpp"
+#include "common/sample_structs.hpp"
+
+
+constexpr std::size_t element_count = 100;
+
+TEST_CASE_TEMPLATE("std::unordered_map", Ar, VIDE_ALL_ARCHIVES) {
+	auto gen = test_rng();
+
+	SUBCASE("arithmetic and string keys") {
+		check_roundtrip<Ar>(random_container<std::unordered_map<std::string, int>>(gen, element_count));
+		check_roundtrip<Ar>(random_container<std::unordered_map<std::int8_t, int>>(gen, element_count));
+	}
+
+	SUBCASE("struct keys") {
+		for_each_sample_struct([&]<typename S> {
+			check_roundtrip<Ar>(random_container<std::unordered_map<S, int, StructHash<S>>>(gen, element_count));
+		});
+	}
+
+	SUBCASE("struct values") {
+		for_each_sample_struct([&]<typename S> {
+			check_roundtrip<Ar>(random_container<std::unordered_map<int, S>>(gen, element_count));
+		});
+	}
+
+	SUBCASE("nested containers") {
+		std::unordered_map<std::size_t, std::vector<StructInternalSerialize>> nested;
+		for (std::size_t i = 0; i < 10; ++i)
+			nested[random_value<std::size_t>(gen)] = random_container<std::vector<StructInternalSerialize>>(gen, element_count);
+		check_roundtrip<Ar>(nested);
+	}
+
+	SUBCASE("smart pointer values") {
+		std::unordered_map<int, std::unique_ptr<int>> unique;
+		std::unordered_map<int, std::shared_ptr<int>> shared;
+		for (std::size_t i = 0; i < element_count; ++i) {
+			unique.emplace(random_value<int>(gen), std::make_unique<int>(random_value<int>(gen)));
+			shared.emplace(random_value<int>(gen), std::make_shared<int>(random_value<int>(gen)));
+		}
+
+		const auto [loaded_unique, loaded_shared] = roundtrip<Ar>(unique, shared);
+		// Looked up by key: the loaded container may iterate in a different order
+		const auto same_pointees = [](const auto& a, const auto& b) {
+			return a.size() == b.size() && std::ranges::all_of(a, [&](const auto& x) {
+				const auto it = b.find(x.first);
+				return it != b.end() && *it->second == *x.second;
+			});
+		};
+		CHECK(same_pointees(loaded_unique, unique));
+		CHECK(same_pointees(loaded_shared, shared));
+	}
+
+	SUBCASE("into a non-empty container") {
+		check_load_over<Ar>(random_container<std::unordered_map<int, int>>(gen, element_count), random_container<std::unordered_map<int, int>>(gen, 3));
+		check_load_over<Ar>(random_container<std::unordered_map<int, int>>(gen, 3), random_container<std::unordered_map<int, int>>(gen, element_count));
+	}
+
+	SUBCASE("empty") {
+		check_roundtrip<Ar>(std::unordered_map<int, int>{});
+	}
+
+	SUBCASE("duplicate keys") {
+		// Using the multi-container counterpart to force duplicate keys into the archive
+		using Unique = std::unordered_map<int, int>;
+		using Multi = std::unordered_multimap<int, int>;
+		CHECK_EQ((roundtrip_as<Ar, Unique>(
+				Multi{{0, 42}, {1, 42}, {2, 42}})),
+				Unique{{0, 42}, {1, 42}, {2, 42}});
+		CHECK_THROWS_AS((std::ignore = roundtrip_as<Ar, Unique>(
+				Multi{{0, 42}, {1, 42}, {1, 43}, {2, 42}})),
+				vide::Exception);
+	}
+}

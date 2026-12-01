@@ -16,8 +16,8 @@
 #include <vide/macros.hpp>
 #include <vide/serializer.hpp>
 #include <vide/size_tag.hpp>
-#include <vide/types/common.hpp>
-#include <vide/types/enum.hpp>
+#include <vide/type/common.hpp>
+#include <vide/type/enum.hpp>
 
 #include <cassert>
 #include <cstddef>
@@ -63,7 +63,7 @@ consteval std::string_view missing_serializer_message() {
 	const auto type = std::string{std::meta::display_string_of(^^T)};
 	std::string text = "    ERROR: Vide could not find a serializer for [" + diagnostic_name<T>() + "] with archive [" + diagnostic_name<Archive>() + "].\n";
 	if (type.starts_with("std::") || type.starts_with("boost::"))
-		text += "    Most library types are covered by the vide/types/* headers, is the matching one missing?\n";
+		text += "    Most library types are covered by the vide/type/* headers, is the matching one missing?\n";
 
 	text += "    Specialize vide::serializer<T> OR add one of the member serializers: serialize, save/load, save_minimal/load_minimal.\n"
 			"\n"

@@ -26,9 +26,9 @@
 */
 
 #include <type_traits>
-#include <vide/archives/binary.hpp>
-#include <vide/archives/xml.hpp>
-#include <vide/types/polymorphic.hpp>
+#include <vide/archive/binary.hpp>
+#include <vide/archive/xml.hpp>
+#include <vide/type/polymorphic.hpp>
 #include <sstream>
 #include <fstream>
 #include <iostream>

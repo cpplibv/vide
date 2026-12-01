@@ -5,36 +5,36 @@
 #include <vide/base_class.hpp>
 #include <vide/vide.hpp>
 
-#include <vide/types/common.hpp>
-#include <vide/types/memory.hpp>
-#include <vide/types/std_array.hpp>
-#include <vide/types/std_bitset.hpp>
-#include <vide/types/std_chrono.hpp>
-#include <vide/types/std_complex.hpp>
-#include <vide/types/std_deque.hpp>
-#include <vide/types/std_forward_list.hpp>
-#include <vide/types/std_list.hpp>
-#include <vide/types/std_map.hpp>
+#include <vide/type/common.hpp>
+#include <vide/type/memory.hpp>
+#include <vide/type/std_array.hpp>
+#include <vide/type/std_bitset.hpp>
+#include <vide/type/std_chrono.hpp>
+#include <vide/type/std_complex.hpp>
+#include <vide/type/std_deque.hpp>
+#include <vide/type/std_forward_list.hpp>
+#include <vide/type/std_list.hpp>
+#include <vide/type/std_map.hpp>
 
 #include <vide/details/util.hpp>
 
 #include <vide/details/polymorphic_impl.hpp>
-#include <vide/types/polymorphic.hpp>
+#include <vide/type/polymorphic.hpp>
 
-#include <vide/types/std_queue.hpp>
-#include <vide/types/std_set.hpp>
-#include <vide/types/std_stack.hpp>
-#include <vide/types/std_string.hpp>
-#include <vide/types/std_tuple.hpp>
-#include <vide/types/std_unordered_map.hpp>
-#include <vide/types/std_unordered_set.hpp>
-#include <vide/types/std_pair.hpp>
-#include <vide/types/std_vector.hpp>
+#include <vide/type/std_queue.hpp>
+#include <vide/type/std_set.hpp>
+#include <vide/type/std_stack.hpp>
+#include <vide/type/std_string.hpp>
+#include <vide/type/std_tuple.hpp>
+#include <vide/type/std_unordered_map.hpp>
+#include <vide/type/std_unordered_set.hpp>
+#include <vide/type/std_pair.hpp>
+#include <vide/type/std_vector.hpp>
 
-#include <vide/archives/binary.hpp>
-#include <vide/archives/portable_binary.hpp>
-#include <vide/archives/xml.hpp>
-#include <vide/archives/json.hpp>
+#include <vide/archive/binary.hpp>
+#include <vide/archive/portable_binary.hpp>
+#include <vide/archive/xml.hpp>
+#include <vide/archive/json.hpp>
 
 #include <iostream>
 #include <type_traits>

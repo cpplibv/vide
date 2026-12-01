@@ -1,6 +1,6 @@
 #pragma once
 
-#include <vide/types/enum.hpp>
+#include <vide/type/enum.hpp>
 
 #include <concepts>
 

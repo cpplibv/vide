@@ -39,9 +39,9 @@ Fast, hardened against malicious input, easy to extend and free of external depe
 ## Getting started
 
 ```cpp
-#include <vide/archives/json.hpp>
-#include <vide/types/std_string.hpp>
-#include <vide/types/std_vector.hpp>
+#include <vide/archive/json.hpp>
+#include <vide/type/std_string.hpp>
+#include <vide/type/std_vector.hpp>
 
 #include <iostream>
 
@@ -86,7 +86,7 @@ vide::JSONInputArchive ar(stream);
 ar.nvp("monster", monster);
 ```
 
-Swap in `BinaryOutputArchive` / `BinaryInputArchive` from `vide/archives/binary.hpp` for compact binary
+Swap in `BinaryOutputArchive` / `BinaryInputArchive` from `vide/archive/binary.hpp` for compact binary
 output; the serializers stay the same.
 
 ### Adding vide to a project
@@ -266,11 +266,11 @@ Deferred values are stored without a name, in the order they were deferred; save
 
 | Header | Archives | |
 |---|---|---|
-| `vide/archives/json.hpp` | `JSONOutputArchive`, `JSONInputArchive` | Human readable (RapidJSON) |
-| `vide/archives/xml.hpp` | `XMLOutputArchive`, `XMLInputArchive` | Human readable (RapidXML) |
-| `vide/archives/binary.hpp` | `BinaryOutputArchive`, `BinaryInputArchive` | Fastest and most compact; same endianness only |
-| `vide/archives/portable_binary.hpp` | `PortableBinaryOutputArchive`, `PortableBinaryInputArchive` | Binary, big endian on every machine |
-| `vide/archives/proxy_archive.hpp` | `ProxyArchive<CRTP, Ar>` | Base for [proxy archives](#proxy-archives) |
+| `vide/archive/json.hpp` | `JSONOutputArchive`, `JSONInputArchive` | Human readable (RapidJSON) |
+| `vide/archive/xml.hpp` | `XMLOutputArchive`, `XMLInputArchive` | Human readable (RapidXML) |
+| `vide/archive/binary.hpp` | `BinaryOutputArchive`, `BinaryInputArchive` | Fastest and most compact; same endianness only |
+| `vide/archive/portable_binary.hpp` | `PortableBinaryOutputArchive`, `PortableBinaryInputArchive` | Binary, big endian on every machine |
+| `vide/archive/proxy_archive.hpp` | `ProxyArchive<CRTP, Ar>` | Base for [proxy archives](#proxy-archives) |
 
 Text archives complete their output on destruction, so keep them in a scope.
 
@@ -329,7 +329,7 @@ on both save and load. Floating point has to be IEEE 754.
 Arithmetic types, enums and C arrays work out of the box. Everything else needs its header; nothing
 is pulled in implicitly.
 
-| Header in `vide/types/` | Types |
+| Header in `vide/type/` | Types |
 |---|---|
 | `std_vector`, `std_inplace_vector`, `std_array`, `std_deque`, `std_list`, `std_forward_list`, `std_valarray` | Sequence containers |
 | `std_map`, `std_set`, `std_unordered_map`, `std_unordered_set` | Associative containers, `multi` variants included |
@@ -465,7 +465,7 @@ Besides values, `process_as` also sees the tags created by the archive API, so t
 > Reflection support is early and needs a compiler with C++26 static reflection.
 
 ```cpp
-#include <vide/types/reflection.hpp>
+#include <vide/type/reflection.hpp>
 
 struct [[=vide::reflect]] Settings {
 	static constexpr std::uint32_t serialize_class_version = 1;
@@ -484,7 +484,7 @@ its own.
 ## Polymorphism
 
 ```cpp
-#include <vide/types/polymorphic.hpp>
+#include <vide/type/polymorphic.hpp>
 
 struct Shape {
 	virtual ~Shape() = default;
@@ -587,7 +587,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 ### From cereal
 
 1. Rename: `cereal` namespace, `<cereal/...>` includes and `CEREAL_*` macros become `vide`, `<vide/...>` and `VIDE_*`.
-   Std type headers gained an `std_` prefix: `types/vector.hpp` -> `types/std_vector.hpp`.
+   Type headers live in `type/`, the std ones with an `std_` prefix: `types/vector.hpp` -> `type/std_vector.hpp`.
 2. Free `serialize` / `save` / `load` functions become `vide::serializer<T>` specializations.
 3. `ar(a, b, c)` becomes `ar(a)(b)(c)`; `CEREAL_NVP(x)` and `cereal::make_nvp("x", x)` become `ar.nvp("x", x)`.
    `cereal::base_class<B>(this)` becomes `ar.template base_class<B>(this)`, `cereal::defer(x)` becomes `ar.defer(x)`.
@@ -597,9 +597,11 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 
 ### From vide 3.x
 
+- `#include <vide/archives/json.hpp>` becomes `#include <vide/archive/json.hpp>`, the same for every archive header;
+  `vide/types/` becomes `vide/type/`
 - Free serialization functions become `vide::serializer<T>` specializations
 - `VIDE_CLASS_VERSION` becomes `serialize_class_version`; versioned serializers without one no longer store a version, so their data has to be re-saved
-- Code using polymorphic pointers or `VIDE_REGISTER_TYPE` includes `vide/types/polymorphic.hpp` explicitly
+- Code using polymorphic pointers or `VIDE_REGISTER_TYPE` includes `vide/type/polymorphic.hpp` explicitly
 - `VIDE_REGISTER_TYPE_WITH_NAME(T, "name")` becomes `VIDE_REGISTER_TYPE_WITH_NAME("name", T)`; `VIDE_REGISTER_POLYMORPHIC_RELATION` is gone
 - Custom text archives provide public `setNextName`, `startNode` and `finishNode`
 - `ar(vide::make_nvp("x", x))` and `ar(VIDE_NVP(x))` become `ar.nvp("x", x)`
@@ -638,12 +640,14 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: `vide::serializer<T>` is the only serialization entry point; free `serialize`, `save`, `load` and `*_minimal` functions are no longer used. Member functions work as before
 - Breaking: Remove `VIDE_CLASS_VERSION`; `serialize_class_version` on the type or on its `vide::serializer<T>` is the only class version
 - Breaking: Versioned serializers without `serialize_class_version` no longer store a version, which changes their data
-- Breaking: `vide.hpp` and the archive headers no longer include `types/polymorphic.hpp`
+- Breaking: The archive headers move from `vide/archives/` to `vide/archive/`
+- Breaking: The type headers move from `vide/types/` to `vide/type/`
+- Breaking: `vide.hpp` and the archive headers no longer include `type/polymorphic.hpp`
 - Breaking: Map serialization covers the std and boost map types only, not every type with a `mapped_type`
 - Breaking: Text archives provide public `setNextName`, `startNode` and `finishNode`; `nvp()` names values through `setNextName`
 - Breaking: In text archives the name of a deferred value or of an already serialized virtual base no longer lands on the next unnamed value
 - Breaking: Remove the `THREAD_SAFE` option
-- Breaking: Every header requires static reflection (`-freflection`), not only `types/reflection.hpp`
+- Breaking: Every header requires static reflection (`-freflection`), not only `type/reflection.hpp`
 - Breaking: Enum value sets are called enum domains; `VIDE_STRICT_ENUM_VALUE_SET` is renamed to `VIDE_STRICT_ENUM_DOMAIN`
 - Breaking: Enum domains are annotations: `[[=vide::unbounded]]`, `[[=vide::end_value(N)]]` and `[[=vide::max_value(N)]]` on the enum or bare `[[=vide::end_value]]` / `[[=vide::max_value]]` on an enumerator replace the `serialize_unbounded`, `serialize_end_value` and `serialize_max_value` enumerators
 - Breaking: Specializations of `vide::enum_domain_of` replace the `serialize_enum_unbounded`, `serialize_enum_end_value`, `serialize_enum_max_value` and `serialize_enum_verify` free functions; `vide::valid_if(predicate)` replaces `serialize_enum_verify`
@@ -681,7 +685,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: `std::u8string` is text in JSON and XML instead of an array of numbers, which changes its JSON and XML data
 - Add: Saving or loading a `std::u8string` that is not valid UTF-8 throws, in every archive
 - Add: `utf8` validator for `std::string` and other ranges of single byte characters
-- Breaking: `types/std_queue.hpp` no longer includes `types/functional.hpp`
+- Breaking: `type/std_queue.hpp` no longer includes `type/functional.hpp`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
@@ -738,7 +742,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Improve: Text archives write through the stream buffer, without a sentry per character; a failed JSON write throws
 - Fix: Linux build
 - Fix: Proxy archives preferring their forwarding `process_as` over a derived proxy's overload for a const type
-- Fix: `types/std_queue.hpp` missing the serializer of `std::priority_queue`'s default container
+- Fix: `type/std_queue.hpp` missing the serializer of `std::priority_queue`'s default container
 - Fix: Reflection based serialization dropping validator annotations constrained to the member type, like one that accepts ranges only
 - Build: `CMAKE_COLOR_DIAGNOSTICS` replaces `VIDE_FORCE_COLORED_OUTPUT`, `CMAKE_LINKER_TYPE` replaces `VIDE_ALTERNATIVE_LINKER`
 - Build: `VIDE_SKIP_PERFORMANCE_COMPARISON` becomes the opt-in `VIDE_BUILD_PERFORMANCE_COMPARISON`; new opt-in `VIDE_BUILD_PORTABILITY_TEST`

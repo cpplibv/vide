@@ -15,14 +15,14 @@ serialized output are breaking changes.
   - `serializer.hpp` - `vide::serializer<T>`, the only serialization entry point: specializations for non-intrusive
     types, the primary template forwards to the member shapes (`serialize`, `save`/`load`, `*_minimal`, each optionally
     versioned). No free-function serializers, no ADL lookup
-  - `archives/` - `binary`, `portable_binary`, `json`, `xml`, `proxy_archive`; the two binary formats share the stream
+  - `archive/` - `binary`, `portable_binary`, `json`, `xml`, `proxy_archive`; the two binary formats share the stream
     access of `details/binary_stream.hpp`, the two text formats the number text of `details/text_value.hpp`
-  - `types/` - serializers for std (`std_*.hpp`), boost flat containers, smart pointers (`memory.hpp`), polymorphism,
+  - `type/` - serializers for std (`std_*.hpp`), boost flat containers, smart pointers (`memory.hpp`), polymorphism,
     enums, `reflection.hpp`
   - `details/` - internals: traits, validation, polymorphic registry, helpers
   - `macros.hpp` - user-overridable configuration (`VIDE_SIZE_TYPE`, `VIDE_POLYMORPHIC_ID_TYPE`, function names, ...)
   - `external/` - bundled rapidjson and rapidxml; third-party code, leave it alone
-- `unittests/` - doctest tests, one executable per `.cpp`, grouped by area: `core/`, `archives/`, `std/`, `memory/`,
+- `test/` - doctest tests, one executable per `.cpp`, grouped by area: `core/`, `archive/`, `std/`, `memory/`,
   `polymorphic/`, `boost/` (needs boost); `common/` holds the shared test code; `compile_fail/` has its own
   `CMakeLists.txt`
 - `cmake/CPM.cmake` - CPM bootstrap; fetches doctest when tests are built, and Boost headers if no installed Boost is
@@ -58,10 +58,10 @@ ctest --test-dir build/dev -j 8 --output-on-failure
 
 ## Tests
 
-- New test file: drop a `.cpp` into the matching `unittests/<area>/`, it is picked up by glob; the target and test are
-  named after folder and file (`core/pod.cpp` -> `test_core_pod`); files mirroring a `vide/types/` header keep its name
+- New test file: drop a `.cpp` into the matching `test/<area>/`, it is picked up by glob; the target and test are
+  named after folder and file (`core/pod.cpp` -> `test_core_pod`); files mirroring a `vide/type/` header keep its name
   (`std/std_vector.cpp` -> `test_std_vector`)
-- Include what the test uses: the `vide/types/*` serializers it exercises, and only the `common/` headers it needs
+- Include what the test uses: the `vide/type/*` serializers it exercises, and only the `common/` headers it needs
 - One `TEST_CASE_TEMPLATE` per feature over an archive list from `common/archives.hpp` (`VIDE_ALL_ARCHIVES`,
   `VIDE_ALL_BINARY_ARCHIVES`, `VIDE_ALL_TEXT_ARCHIVES`, ...), `SUBCASE`s for its aspects:
   ```cpp
@@ -91,7 +91,7 @@ ctest --test-dir build/dev -j 8 --output-on-failure
 - Coverage stays near 100%: new code comes with tests for every line and branch it adds, error paths included
   (`cicd/coverage.sh`). Left uncovered: what only another platform reaches (big endian, a 32 bit `unsigned long`),
   what only a failing stream or allocation reaches, and defensive fallbacks no input can reach
-- Compile-fail tests: a `.cpp` in `unittests/compile_fail/` with one or more `// Expected: <regex>` lines; the test
+- Compile-fail tests: a `.cpp` in `test/compile_fail/` with one or more `// Expected: <regex>` lines; the test
   builds it and passes only if every line matches the build output and it holds a single `error:` (`missing_save.cpp`
   -> `test_compile_fail_missing_save`). One failure per file, kept out of the normal build
   - `// Expected:` matches with ANSI color escapes removed, `// Expected raw:` the output as is; top level builds
@@ -134,7 +134,8 @@ public:
 - LF, UTF-8, final newline (`.editorconfig`)
 - `.idea/` and CLion `build/*` folders are the maintainer's IDE state; don't edit, revert or commit them
 - Commit messages: a single imperative subject line, no body, no trailing period
-  ("Fetch doctest with CPM instead of vendoring it", "Add boost flat_set and flat_map serializers")
+  ("Fetch doctest with CPM instead of vendoring it", "Add boost flat_set and flat_map serializers"); renames name
+  old and new, several in one line ("Rename unittests, archives and types folders to test, archive and type")
 - README change log: one short line per user-visible change, written for library users; no implementation details,
   internal refactors are left out
 - `KNOWN_ISSUES.md` and `todo.txt` track open problems and plans

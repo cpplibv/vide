@@ -28,7 +28,7 @@ Fast, hardened against malicious input, easy to extend and free of external depe
 - **Proxy archives** - intercept, rewrite or annotate values anywhere in the serialization tree
 - **Reflection** - serialize aggregates without boilerplate using C++26 static reflection
 - **Versioning** - per class versions, with helpers to skip or convert data written by older versions
-- **Polymorphism** - smart pointers to polymorphic bases, also across shared libraries
+- **Polymorphism** - smart pointers to polymorphic bases, also across shared libraries, or registry free through sealed hierarchies
 - **Tested** - near 100% line coverage of the library by the unit tests, every archive for every feature ([report](https://cpplibv.github.io/vide/coverage/))
 
 ## Requirements
@@ -340,14 +340,15 @@ is pulled in implicitly.
 | `std_atomic`, `std_bitset`, `std_chrono`, `std_complex`, `std_filesystem`, `functional` | Other std types |
 | `memory` | `unique_ptr`, `shared_ptr`, `weak_ptr`, custom smart pointers |
 | `polymorphic` | Smart pointers to polymorphic types |
+| `sealed` | Smart pointers into sealed hierarchies |
 | `boost_flat_map`, `boost_flat_set` | `boost::container::flat_(multi)map`, `flat_(multi)set` |
 | `reflection` | Reflection based serialization |
 
 ### Custom smart pointers
 
-A `vide::smart_ptr_traits` specialization (`vide/smart_ptr_traits.hpp`) is all a smart pointer needs: plain and
-polymorphic pointees, and shared objects, work as for the std pointers. A pointer that owns an object made by `new`
-adopts it:
+A `vide::smart_ptr_traits` specialization (`vide/smart_ptr_traits.hpp`) is all a smart pointer needs: plain,
+polymorphic and sealed pointees, and shared objects, work as for the std pointers. A pointer that owns an object
+made by `new` adopts it:
 
 ```cpp
 template <class T>
@@ -465,7 +466,8 @@ RedactingProxy<vide::JSONOutputArchive> proxy(ar);
 proxy.nvp("login", login); // Every Password is written as "***"
 ```
 
-Polymorphic serialization falls back to the underlying archive. A proxy can opt out of validation with
+Pointers to registered polymorphic types fall back to the underlying archive, pointers into sealed hierarchies
+stay in the proxy. A proxy can opt out of validation with
 `static constexpr bool enforce_validation = false;`.
 
 Besides values, `process_as` also sees the tags created by the archive API, so these can be intercepted too:
@@ -536,6 +538,41 @@ specializations, local types and types in unnamed namespaces have no such name a
 archive headers: a type binds to the archives registered at that point. `VIDE_REGISTER_DYNAMIC_INIT` covers types
 in shared libraries.
 
+### Sealed hierarchies
+
+A sealed hierarchy is a polymorphic class hierarchy that lists every type its pointers may hold. Because of that,
+smart pointers to it serialize without registration and without a global registry.
+
+```cpp
+#include <vide/sealed.hpp>
+
+struct Move;
+struct Attack;
+
+struct [[=vide::sealed{^^Move, ^^Attack}]] Command {
+	virtual ~Command() = default;
+};
+```
+
+- `std::unique_ptr<Command>`, `std::shared_ptr<Command>` or any [described](#custom-smart-pointers) custom smart
+  pointer serializes with the object's dynamic type, in every archive including proxies
+- A pointer to a class lower in the hierarchy works too, for example `std::unique_ptr<Move>`
+- No `VIDE_REGISTER_TYPE`, no startup instances, and no lookup by type name at runtime. Dispatch is a compile-time
+  loop over the list
+- Including `vide/sealed.hpp` costs almost nothing, so it can go on the declaration. Only the code that serializes
+  the pointers needs `vide/type/sealed.hpp`
+
+The annotated class is the root of the hierarchy: one annotation per hierarchy, listing every type its pointers may
+hold, nested ones included, and the root itself if objects of it are saved. A type is stored as its position in the
+list, a `vide::sealed_id_t` with 1 for the first and 0 for a null pointer, so the list only grows at its end. Saving a
+type outside the list throws; pointers to a class that is neither in the list nor above a type in it do not compile.
+
+A removed type leaves `^^void` in its place: `vide::sealed{^^Move, ^^void, ^^Attack}` keeps `Attack` at 3, and
+loading data saved at position 2 throws.
+
+Shared pointers store an object once, under a ref as for any other type; null is ref 0. Registered pointers share these
+refs: a `std::shared_ptr` to a registered base above `Command` may point to the same object.
+
 ## Minimal serialization
 
 A minimal type is stored as one bare value: text archives write `"id": 5` instead of `"id": {"value0": 5}`.
@@ -577,6 +614,7 @@ Define these before including vide, or project wide.
 |---|---|---|
 | `VIDE_SIZE_TYPE` | `std::uint32_t` | Type of stored container sizes |
 | `VIDE_POLYMORPHIC_ID_TYPE` | `std::uint16_t` | Type of stored polymorphic ids |
+| `VIDE_SEALED_ID_TYPE` | `std::uint8_t` | Type of stored sealed positions; bounds a sealed list to 255 types |
 | `VIDE_STRICT_ENUM_DOMAIN` | `0` | Enums without a domain accept their enumerators only, instead of every value |
 | `VIDE_DIAGNOSTIC_COLORS` | `0` | Highlight type names in vide's compile errors with ANSI colors; logs without ANSI support show the escapes as text |
 | `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER` | `8` | Reservation budget as a multiple of the input size; beyond it containers grow element wise |
@@ -710,7 +748,9 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: `utf8` validator for `std::string` and other ranges of single byte characters
 - Breaking: `type/std_queue.hpp` no longer includes `type/functional.hpp`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
-- Improve: A smart pointer to a polymorphic type names the missing `vide/type/polymorphic.hpp` in its compile error
+- Add: Sealed hierarchies: `[[=vide::sealed{^^Move, ^^Attack}]]` on a polymorphic class lists the types its pointers may hold, which then serialize without registration, stored by position, through proxy archives too
+- Add: `VIDE_SEALED_ID_TYPE`, defaults to `std::uint8_t`
+- Improve: A smart pointer to a polymorphic or sealed type names the missing `vide/type/polymorphic.hpp` or `vide/type/sealed.hpp` in its compile error
 - Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations

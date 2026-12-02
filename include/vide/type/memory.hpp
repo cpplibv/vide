@@ -73,7 +73,7 @@ struct smart_ptr_traits<std::unique_ptr<T, D>> {
 // -------------------------------------------------------------------------------------------------
 
 /// Every smart pointer smart_ptr_traits describes, the object stored as its static type. Pointers to polymorphic types
-/// take vide/type/polymorphic.hpp, whose serializer is more constrained
+/// take vide/type/polymorphic.hpp or vide/type/sealed.hpp, whose serializers are more constrained
 template <class Pointer>
 		requires detail::smart_ptr<Pointer>
 struct serializer<Pointer> {
@@ -84,6 +84,8 @@ struct serializer<Pointer> {
 		// Reaching here with a pointer of another kind, its header is missing
 		if constexpr (std::is_array_v<typename Protocol::element_type>)
 			static_assert(false, detail::smart_ptr_array_message<Pointer>());
+		else if constexpr (detail::sealed_smart_ptr<Pointer>)
+			static_assert(false, detail::missing_kind_message<Pointer>("in a sealed hierarchy", "vide/type/sealed.hpp"));
 		else if constexpr (detail::polymorphic_smart_ptr<Pointer>)
 			static_assert(false, detail::missing_kind_message<Pointer>("polymorphic", "vide/type/polymorphic.hpp"));
 		else if constexpr (!Protocol::described)

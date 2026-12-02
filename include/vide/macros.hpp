@@ -47,6 +47,12 @@
 #define VIDE_POLYMORPHIC_ID_TYPE std::uint16_t
 #endif // VIDE_POLYMORPHIC_ID_TYPE
 
+#ifndef VIDE_SEALED_ID_TYPE
+/// Stored type of sealed ids, the positions in a vide::sealed{...}; unsigned and fixed width. Bounds the length of a
+/// sealed set: std::uint8_t holds 255 positions, 0 is null
+#define VIDE_SEALED_ID_TYPE std::uint8_t
+#endif // VIDE_SEALED_ID_TYPE
+
 #ifndef VIDE_SMART_PTR_MAX_SIZE
 /// Largest smart pointer, in bytes, the archives can track. Room for four pointers, std::shared_ptr takes two.
 /// Every translation unit has to agree on it

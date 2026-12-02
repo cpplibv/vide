@@ -20,8 +20,8 @@ struct ObjectRecipe {
 	std::shared_ptr<void> (*makeShared)();
 };
 
-/// Describes a smart pointer type to vide: every pointer it describes serializes, to polymorphic classes too.
-/// Specialize it for a pointer of your own; vide/type/memory.hpp has the std ones.
+/// Describes a smart pointer type to vide: every pointer it describes serializes, to polymorphic and sealed classes
+/// too. Specialize it for a pointer of your own; vide/type/memory.hpp has the std ones.
 /// The pointer is null when default constructed, move assignable, converts to bool and reaches its element through
 /// operator*. A shared object loaded through one pointer template cannot be referenced again through another.
 ///

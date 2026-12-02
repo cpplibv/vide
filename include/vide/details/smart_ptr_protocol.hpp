@@ -5,6 +5,7 @@
 #include <vide/details/object_recipe.hpp>
 #include <vide/details/polymorphic_cast.hpp>
 #include <vide/details/polymorphic_helper.hpp>
+#include <vide/details/sealed_hierarchy.hpp>
 #include <vide/details/stored_smart_ptr.hpp>
 #include <vide/details/util.hpp>
 #include <vide/exception.hpp>
@@ -23,12 +24,13 @@
 #include <utility>
 
 
-// Every smart pointer serializer is built on smart_ptr_protocol: vide/type/memory.hpp and vide/type/polymorphic.hpp
-// only differ in what tells the type of a new object, nothing for plain pointers. The head before it, and owning,
-// sharing and constructing the object are the same for both:
+// Every smart pointer serializer is built on smart_ptr_protocol: vide/type/memory.hpp, vide/type/polymorphic.hpp
+// and vide/type/sealed.hpp only differ in what tells the type of a new object, nothing for plain pointers. The head
+// before it, and owning, sharing and constructing the object are the same for all three:
 //
 //     shared:      ref, type, data     ref 0 is null; type and data at the first occurrence of a ref only
 //     not shared:  valid, type, data   type and data only when valid
+//                  type, data          NullMarker::type_id: type 0 is null, no data follows
 //
 // The serializers share the refs of an archive: a pointer of one kind can reference an object loaded by another
 
@@ -41,11 +43,18 @@ concept smart_ptr = requires { typename smart_ptr_traits<Pointer>::element_type;
 template <class Pointer>
 using smart_ptr_element_t = typename smart_ptr_traits<Pointer>::element_type;
 
-/// Smart pointer to a polymorphic type
+/// Smart pointer into a sealed hierarchy, polymorphic or not: only its serializer tells what is wrong with it
+template <class Pointer>
+concept sealed_smart_ptr =
+		smart_ptr<Pointer> &&
+		in_sealed_hierarchy<smart_ptr_element_t<Pointer>>;
+
+/// Smart pointer to a polymorphic type outside sealed hierarchies
 template <class Pointer>
 concept polymorphic_smart_ptr =
 		smart_ptr<Pointer> &&
-		std::is_polymorphic_v<smart_ptr_element_t<Pointer>>;
+		std::is_polymorphic_v<smart_ptr_element_t<Pointer>> &&
+		!in_sealed_hierarchy<smart_ptr_element_t<Pointer>>;
 
 // -------------------------------------------------------------------------------------------------
 
@@ -127,6 +136,14 @@ VIDE_NOINLINE void* loadedElement(const StoredInputPointer& stored, std::uint32_
 	return stored.upcast(stored.object, *loadingType.info);
 }
 
+/// How a pointer that is not shared stores null; a shared one stores ref 0 either way
+enum class NullMarker {
+	/// A "valid" flag of its own
+	valid_flag,
+	/// Id 0 of the type the serializer writes next; the head itself is empty then
+	type_id,
+};
+
 /// What loadHead read: whether a new object follows
 struct PendingObject {
 	bool follows = false;
@@ -200,9 +217,9 @@ private:
 	}
 
 public:
-	/// Writes the ref of a shared pointer, the valid flag of any other. The whole object when its type and data
+	/// Writes the ref of a shared pointer, the null marker of any other. The whole object when its type and data
 	/// follow; nullptr when the pointer is null or an earlier ref saved the object
-	template <class Archive>
+	template <NullMarker Marker = NullMarker::valid_flag, class Archive>
 	static const void* saveHead(Archive& ar, const Pointer& var) {
 		if constexpr (shared) {
 			if (!var) {
@@ -220,14 +237,16 @@ public:
 			return object;
 		} else {
 			const bool valid = static_cast<bool>(var);
-			ar.nvp("valid", valid);
+			if constexpr (Marker == NullMarker::valid_flag)
+				ar.nvp("valid", valid);
 			return valid ? objectOf(var) : nullptr;
 		}
 	}
 
 	/// Reads what saveHead wrote. Null and an object loaded under an earlier ref go to var; otherwise a new object
-	/// follows, for loadNew or loadRegistered
-	template <class Archive>
+	/// follows, for loadNew or loadRegistered. With NullMarker::type_id a pointer that is not shared always follows,
+	/// its type tells null
+	template <NullMarker Marker = NullMarker::valid_flag, class Archive>
 	static PendingObject loadHead(Archive& ar, Pointer& var) {
 		if constexpr (shared) {
 			std::uint32_t ref;
@@ -243,12 +262,14 @@ public:
 				return {};
 			}
 			return {true, &stored};
-		} else {
+		} else if constexpr (Marker == NullMarker::valid_flag) {
 			bool valid;
 			ar.nvp("valid", valid);
 			if (!valid)
 				var = Pointer();
 			return {valid, nullptr};
+		} else {
+			return {true, nullptr};
 		}
 	}
 

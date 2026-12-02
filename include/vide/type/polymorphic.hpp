@@ -131,9 +131,9 @@ InputSerializers loadPolymorphicSerializers(Archive& ar, polymorphic_id_t polymo
 } // namespace vide::polymorphic_detail ===========================================================
 namespace vide { // -------------------------------------------------------------------------------
 
-/// Pointers to polymorphic types, of every type smart_ptr_traits describes. Stored with the polymorphic id of the
-/// dynamic type, and its registered name at the first use of the id. Id 0 is the static type itself, which needs no
-/// registration
+/// Pointers to polymorphic types outside sealed hierarchies (vide/type/sealed.hpp), of every type smart_ptr_traits
+/// describes. Stored with the polymorphic id of the dynamic type, and its registered name at the first use of the id.
+/// Id 0 is the static type itself, which needs no registration
 template <class Pointer>
 		requires detail::polymorphic_smart_ptr<Pointer>
 struct serializer<Pointer> {

@@ -11,10 +11,15 @@
 namespace vide { // --------------------------------------------------------------------------------
 namespace detail {
 
+/// Display name of the reflected entity for vide's compile errors, highlighted when VIDE_DIAGNOSTIC_COLORS is on
+consteval std::string diagnostic_name(std::meta::info entity) {
+	return VIDE_DIAGNOSTIC_HIGHLIGHT_BEGIN + std::string(std::meta::display_string_of(entity)) + VIDE_DIAGNOSTIC_HIGHLIGHT_END;
+}
+
 /// Display name of T for vide's compile errors, highlighted when VIDE_DIAGNOSTIC_COLORS is on
 template <class T>
 consteval std::string diagnostic_name() {
-	return VIDE_DIAGNOSTIC_HIGHLIGHT_BEGIN + std::string(std::meta::display_string_of(^^T)) + VIDE_DIAGNOSTIC_HIGHLIGHT_END;
+	return diagnostic_name(^^T);
 }
 
 /// Decimal digits of value; std::to_string is not constexpr yet

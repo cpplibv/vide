@@ -25,14 +25,14 @@
 
 
 // Every smart pointer serializer is built on smart_ptr_protocol: vide/type/memory.hpp, vide/type/polymorphic.hpp
-// and vide/type/sealed.hpp only differ in what tells the type of a new object, nothing for plain pointers. The head
-// before it, and owning, sharing and constructing the object are the same for all three:
+// and vide/type/sealed.hpp are its kinds, they only tell the type of a new object, nothing for plain pointers. The
+// head before it, and owning, sharing and constructing the object are the same for all three:
 //
 //     shared:      ref, type, data     ref 0 is null; type and data at the first occurrence of a ref only
 //     not shared:  valid, type, data   type and data only when valid
-//                  type, data          NullMarker::type_id: type 0 is null, no data follows
+//                  type, data          a kind with saveNull() stores null in its type, no data follows
 //
-// The serializers share the refs of an archive: a pointer of one kind can reference an object loaded by another
+// The kinds share the refs of an archive: a pointer of one kind can reference an object loaded by another
 
 namespace vide::detail { // ------------------------------------------------------------------------
 
@@ -136,29 +136,22 @@ VIDE_NOINLINE void* loadedElement(const StoredInputPointer& stored, std::uint32_
 	return stored.upcast(stored.object, *loadingType.info);
 }
 
-/// How a pointer that is not shared stores null; a shared one stores ref 0 either way
-enum class NullMarker {
-	/// A "valid" flag of its own
-	valid_flag,
-	/// Id 0 of the type the serializer writes next; the head itself is empty then
-	type_id,
-};
-
-/// What loadHead read: whether a new object follows
+/// A new object whose type and data follow, for loadNew or loadRegistered
 struct PendingObject {
-	bool follows = false;
 	/// The slot of the new object's ref; nullptr for a pointer that is not shared
 	StoredInputPointer* stored = nullptr;
-
-	explicit operator bool() const {
-		return follows;
-	}
+	/// The type may tell null instead: a pointer that is not shared, of a kind storing null in its type
+	bool nullable = false;
 };
 
 // -------------------------------------------------------------------------------------------------
 
-/// Everything vide does with a smart pointer, built on what its smart_ptr_traits describes; the pointer serializers
-/// only add what tells the type of a new object
+/// Everything vide does with a smart pointer, built on what its smart_ptr_traits describes. save and load call back
+/// into a Kind, the pointer serializer, for what tells the type of a new object:
+///   saveObject(ar, var, object)  writes type and data of the whole object
+///   loadObject(ar, var, pending) reads them, loading through loadNew or loadRegistered
+///   saveNull(ar)                 optional: writes the type of null, in place of the valid flag of a pointer that is
+///                                not shared; loadObject then sees pending.nullable
 template <class Pointer>
 struct smart_ptr_protocol {
 	using traits = smart_ptr_traits<Pointer>;
@@ -216,60 +209,65 @@ private:
 			return traits::adopt(element);
 	}
 
+	/// A Kind storing null in its type
+	// Checked here, where the friendship of Kind holds
+	template <class Kind, class Archive>
+	static constexpr bool null_in_type = requires (Archive& ar) { Kind::saveNull(ar); };
+
 public:
-	/// Writes the ref of a shared pointer, the null marker of any other. The whole object when its type and data
-	/// follow; nullptr when the pointer is null or an earlier ref saved the object
-	template <NullMarker Marker = NullMarker::valid_flag, class Archive>
-	static const void* saveHead(Archive& ar, const Pointer& var) {
+	template <class Kind, class Archive>
+	static void save(Archive& ar, const Pointer& var) {
 		if constexpr (shared) {
 			if (!var) {
 				ar.nvp("ref", std::uint32_t{0});
-				return nullptr;
+				return;
 			}
 
 			const void* object = objectOf(var);
 			const auto [stored, ref, new_] = ar.registerSmartPointer(object);
 			ar.nvp("ref", ref);
 			if (!new_)
-				return nullptr;
+				return;
 
 			stored.assign(var); // Holds the object until the archive ends: no later object can take its address
-			return object;
+			Kind::saveObject(ar, var, object);
+		} else if constexpr (null_in_type<Kind, Archive>) {
+			if (var)
+				Kind::saveObject(ar, var, objectOf(var));
+			else
+				Kind::saveNull(ar);
 		} else {
 			const bool valid = static_cast<bool>(var);
-			if constexpr (Marker == NullMarker::valid_flag)
-				ar.nvp("valid", valid);
-			return valid ? objectOf(var) : nullptr;
+			ar.nvp("valid", valid);
+			if (valid)
+				Kind::saveObject(ar, var, objectOf(var));
 		}
 	}
 
-	/// Reads what saveHead wrote. Null and an object loaded under an earlier ref go to var; otherwise a new object
-	/// follows, for loadNew or loadRegistered. With NullMarker::type_id a pointer that is not shared always follows,
-	/// its type tells null
-	template <NullMarker Marker = NullMarker::valid_flag, class Archive>
-	static PendingObject loadHead(Archive& ar, Pointer& var) {
+	template <class Kind, class Archive>
+	static void load(Archive& ar, Pointer& var) {
 		if constexpr (shared) {
 			std::uint32_t ref;
 			ar.nvp("ref", ref);
 			if (ref == 0) {
 				var = Pointer();
-				return {};
+				return;
 			}
 
 			const auto [stored, new_] = ar.registerSmartPointer(ref);
-			if (!new_) {
+			if (new_)
+				Kind::loadObject(ar, var, PendingObject{&stored});
+			else
 				var = shareLoaded(stored, ref);
-				return {};
-			}
-			return {true, &stored};
-		} else if constexpr (Marker == NullMarker::valid_flag) {
+		} else if constexpr (null_in_type<Kind, Archive>) {
+			Kind::loadObject(ar, var, PendingObject{nullptr, true});
+		} else {
 			bool valid;
 			ar.nvp("valid", valid);
-			if (!valid)
+			if (valid)
+				Kind::loadObject(ar, var, PendingObject{});
+			else
 				var = Pointer();
-			return {valid, nullptr};
-		} else {
-			return {true, nullptr};
 		}
 	}
 

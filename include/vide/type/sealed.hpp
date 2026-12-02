@@ -100,6 +100,7 @@ struct serializer<Pointer> {
 	using Protocol = detail::smart_ptr_protocol<Pointer>;
 	using T = typename Protocol::value_type;
 	static constexpr const detail::SealedHierarchy& hierarchy = detail::sealed_hierarchy<T>;
+	friend Protocol;
 
 	template <class Archive>
 	static void serialize(Archive& ar, Pointer& var, std::uint32_t) {
@@ -115,22 +116,20 @@ struct serializer<Pointer> {
 		else if constexpr (!Protocol::described)
 			static_assert(false, detail::undescribed_smart_ptr_message<Pointer>());
 		else if constexpr (Archive::is_output)
-			save(ar, var);
+			Protocol::template save<serializer>(ar, var);
 		else
-			load(ar, var);
+			Protocol::template load<serializer>(ar, var);
 	}
 
 private:
 	template <class Archive>
-	static void save(Archive& ar, const Pointer& var) {
-		const void* object = Protocol::template saveHead<detail::NullMarker::type_id>(ar, var);
-		if (object == nullptr) {
-			if constexpr (!Protocol::shared)
-				// sealed_id_t 0 represents null, real type indices are offset by 1
-				ar.nvp("type", sealed_id_t{0});
-			return;
-		}
+	static void saveNull(Archive& ar) {
+		// sealed_id_t 0 represents null, real type indices are offset by 1
+		ar.nvp("type", sealed_id_t{0});
+	}
 
+	template <class Archive>
+	static void saveObject(Archive& ar, const Pointer& var, const void* object) {
 		const std::type_info& type = typeid(*var);
 		template for (constexpr std::size_t index : std::views::indices(hierarchy.set.size())) {
 			using E = typename [:hierarchy.set[index]:];
@@ -147,19 +146,14 @@ private:
 	}
 
 	template <class Archive>
-	static void load(Archive& ar, Pointer& var) {
-		const auto pending = Protocol::template loadHead<detail::NullMarker::type_id>(ar, var);
-		if (!pending)
-			return;
-
+	static void loadObject(Archive& ar, Pointer& var, detail::PendingObject pending) {
 		sealed_id_t id;
 		ar.nvp("type", id);
-		if constexpr (!Protocol::shared) {
-			// sealed_id_t 0 represents null, real type indices are offset by 1
-			if (id == 0) {
-				var = Pointer();
-				return;
-			}
+		// sealed_id_t 0 represents null, real type indices are offset by 1. A shared pointer stores null as ref 0,
+		// its id 0 is no position
+		if (pending.nullable && id == 0) {
+			var = Pointer();
+			return;
 		}
 
 		template for (constexpr std::size_t index : std::views::indices(hierarchy.set.size())) {

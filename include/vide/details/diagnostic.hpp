@@ -17,6 +17,8 @@ consteval std::string diagnostic_name(std::meta::info entity) {
 }
 
 /// Display name of T for vide's compile errors, highlighted when VIDE_DIAGNOSTIC_COLORS is on
+// Not diagnostic_name(^^T) at the call site: the template argument drops aliases, a member alias T would print as
+// "vide::serializer<std::shared_ptr<X>>::T {aka X}"
 template <class T>
 consteval std::string diagnostic_name() {
 	return diagnostic_name(^^T);

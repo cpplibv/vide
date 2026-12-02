@@ -78,6 +78,7 @@ template <class Pointer>
 		requires detail::smart_ptr<Pointer>
 struct serializer<Pointer> {
 	using Protocol = detail::smart_ptr_protocol<Pointer>;
+	friend Protocol;
 
 	template <class Archive>
 	static void serialize(Archive& ar, Pointer& var, std::uint32_t) {
@@ -91,22 +92,20 @@ struct serializer<Pointer> {
 		else if constexpr (!Protocol::described)
 			static_assert(false, detail::undescribed_smart_ptr_message<Pointer>());
 		else if constexpr (Archive::is_output)
-			save(ar, var);
+			Protocol::template save<serializer>(ar, var);
 		else
-			load(ar, var);
+			Protocol::template load<serializer>(ar, var);
 	}
 
 private:
 	template <class Archive>
-	static void save(Archive& ar, const Pointer& var) {
-		if (Protocol::saveHead(ar, var))
-			ar.nvp("data", *var);
+	static void saveObject(Archive& ar, const Pointer& var, const void*) {
+		ar.nvp("data", *var);
 	}
 
 	template <class Archive>
-	static void load(Archive& ar, Pointer& var) {
-		if (const auto pending = Protocol::loadHead(ar, var))
-			Protocol::template loadNew<typename Protocol::value_type>(ar, var, pending);
+	static void loadObject(Archive& ar, Pointer& var, detail::PendingObject pending) {
+		Protocol::template loadNew<typename Protocol::value_type>(ar, var, pending);
 	}
 };
 

@@ -26,6 +26,8 @@ template <class T>
 }
 
 /// Readable name of T for messages, without default template arguments: "std::vector<int>"
+// A template on purpose, the argument drops aliases: display_string_of(^^T) on a member alias T reads
+// "vide::serializer<std::shared_ptr<X>>::T {aka X}", and ^^std::int64_t (a using-declaration) does not compile
 template <class T>
 constexpr inline std::string_view type_name = std::meta::display_string_of(^^T);
 

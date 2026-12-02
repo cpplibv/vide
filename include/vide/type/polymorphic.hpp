@@ -139,24 +139,21 @@ template <class Pointer>
 struct serializer<Pointer> {
 	using Protocol = detail::smart_ptr_protocol<Pointer>;
 	using T = typename Protocol::element_type;
+	friend Protocol;
 
 	template <class Archive>
 	static void serialize(Archive& ar, Pointer& var, std::uint32_t) {
 		if constexpr (!Protocol::described)
 			static_assert(false, detail::undescribed_smart_ptr_message<Pointer>());
 		else if constexpr (Archive::is_output)
-			save(ar, var);
+			Protocol::template save<serializer>(ar, var);
 		else
-			load(ar, var);
+			Protocol::template load<serializer>(ar, var);
 	}
 
 private:
 	template <class Archive>
-	static void save(Archive& ar, const Pointer& var) {
-		const void* object = Protocol::saveHead(ar, var);
-		if (object == nullptr)
-			return;
-
+	static void saveObject(Archive& ar, const Pointer& var, const void* object) {
 		const std::type_info& objectType = typeid(*var);
 
 		// An abstract T is never the dynamic type
@@ -174,11 +171,7 @@ private:
 	}
 
 	template <class Archive>
-	static void load(Archive& ar, Pointer& var) {
-		const auto pending = Protocol::loadHead(ar, var);
-		if (!pending)
-			return;
-
+	static void loadObject(Archive& ar, Pointer& var, detail::PendingObject pending) {
 		polymorphic_id_t polymorphic_id;
 		ar.nvp("polymorphic_id", polymorphic_id);
 

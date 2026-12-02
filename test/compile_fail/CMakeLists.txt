@@ -7,15 +7,13 @@ foreach (source IN LISTS sources)
 	cmake_path(GET source STEM stem)
 	set(name test_compile_fail_${stem})
 
+	# The target only carries the compile command; the test runs it, a nested build of the tree could not run in parallel
 	add_library(${name} OBJECT EXCLUDE_FROM_ALL ${source})
 	target_link_libraries(${name} PRIVATE vide::vide)
+	set_target_properties(${name} PROPERTIES EXPORT_COMPILE_COMMANDS ON)
 
 	add_test(NAME ${name} COMMAND ${CMAKE_COMMAND}
 			-DSOURCE=${source}
-			-DTARGET=${name}
-			-DBINARY_DIR=${CMAKE_BINARY_DIR}
-			-DCONFIG=$<CONFIG>
+			-DCOMPILE_COMMANDS=${CMAKE_BINARY_DIR}/compile_commands.json
 			-P ${CMAKE_CURRENT_SOURCE_DIR}/run_compile_fail.cmake)
-	# One nested build at a time: parallel builds in the same tree race on the build system's state files
-	set_tests_properties(${name} PROPERTIES RESOURCE_LOCK vide_compile_fail_build)
 endforeach ()

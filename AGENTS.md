@@ -92,8 +92,9 @@ ctest --test-dir build/dev -j 12 --output-on-failure
   (`cicd/coverage.sh`). Left uncovered: what only another platform reaches (big endian, a 32 bit `unsigned long`),
   what only a failing stream or allocation reaches, and defensive fallbacks no input can reach
 - Compile-fail tests: a `.cpp` in `test/compile_fail/` with one or more `// Expected: <regex>` lines; the test
-  builds it and passes only if every line matches the build output and it holds a single `error:` (`missing_save.cpp`
-  -> `test_compile_fail_missing_save`). One failure per file, kept out of the normal build
+  compiles it and passes only if every line matches the compiler output and it holds a single `error:`
+  (`missing_save.cpp` -> `test_compile_fail_missing_save`). One failure per file, kept out of the normal build. The
+  test runs its target's command from `compile_commands.json` instead of building the target, so they run in parallel
   - `// Expected:` matches with ANSI color escapes removed, `// Expected raw:` the output as is; top level builds
     define `VIDE_DIAGNOSTIC_COLORS=1`, so plain expectations must not depend on the colors
   - vide's own compile errors: a `detail::*_message<T>()` consteval function built with `details/diagnostic.hpp`,

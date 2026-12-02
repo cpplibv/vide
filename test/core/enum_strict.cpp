@@ -1,5 +1,7 @@
 #define VIDE_STRICT_ENUM_DOMAIN 1
 
+#include <vide/enum.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <tuple>

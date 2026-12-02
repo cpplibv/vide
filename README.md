@@ -425,6 +425,8 @@ ar.nvp("seed", seed, is_odd{});
 An enum declares its valid values, checked on save and load, with an annotation:
 
 ```cpp
+#include <vide/enum.hpp>
+
 enum class [[=vide::enumerators]] Mode { read = 1, write = 4 };      // Valid: 1, 4
 enum class [[=vide::unbounded]] Flags : std::uint8_t { a = 1, b = 2 }; // Valid: any value
 enum class [[=vide::max_value(100)]] Percent : std::uint8_t {};        // Valid: [0, 100]
@@ -442,6 +444,9 @@ constexpr inline auto vide::enum_domain_of<lib::Color> = vide::end_value(lib::Co
 
 Enums without a domain are unbounded. With `VIDE_STRICT_ENUM_DOMAIN=1` they accept their enumerators only.
 Unbounded enums are bulk copied by the binary archives.
+
+Including `vide/enum.hpp` costs almost nothing, so it can go on the declaration. Serializing the enum needs
+`vide/type/enum.hpp`, which `vide/vide.hpp` includes.
 
 ## Proxy archives
 
@@ -752,6 +757,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: `VIDE_SEALED_ID_TYPE`, defaults to `std::uint8_t`
 - Improve: A smart pointer to a polymorphic or sealed type names the missing `vide/type/polymorphic.hpp` or `vide/type/sealed.hpp` in its compile error
 - Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
+- Add: `vide/enum.hpp` declares the enum domains alone, cheap to include next to an annotated enum
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations
 - Add: boost `flat_multiset` serializer

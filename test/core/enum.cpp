@@ -1,3 +1,5 @@
+#include <vide/enum.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <tuple>

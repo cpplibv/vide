@@ -110,7 +110,7 @@
 #ifndef VIDE_STRICT_ENUM_DOMAIN
 /// Domain of an enum that specifies none. 0, the default: unbounded, every underlying value is valid.
 /// 1: its declared enumerators only, as [[=vide::enumerators]]; an enum without enumerators fails to compile.
-/// Domains are specified in vide/type/enum.hpp
+/// Domains are specified in vide/enum.hpp
 #define VIDE_STRICT_ENUM_DOMAIN 0
 #endif // VIDE_STRICT_ENUM_DOMAIN
 

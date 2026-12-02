@@ -628,3 +628,14 @@ TEST_CASE("sealed hierarchy json") {
 	CHECK_NE(saved.find("\"type\": 2"), std::string::npos);
 	CHECK_NE(saved.find("\"target\": 2"), std::string::npos);
 }
+
+/// A second type_info of a type, as a shared library may hold: equal to the original, at another address
+struct TypeInfoCopy : std::type_info {
+	explicit TypeInfoCopy(const std::type_info& type) :
+		std::type_info(type.name()) {}
+};
+
+TEST_CASE("sealed type of a type_info copy") {
+	const TypeInfoCopy attack(typeid(v2::Attack));
+	CHECK(vide::sealed_detail::findType(vide::sealed_detail::holdable_types<v2::Command>, attack) == 1);
+}

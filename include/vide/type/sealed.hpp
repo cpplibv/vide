@@ -11,6 +11,7 @@
 #include <vide/smart_ptr_traits.hpp>
 #include <vide/type/memory.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <meta>
@@ -75,6 +76,35 @@ consteval std::string_view unlisted_type_message() {
 template <class E>
 constexpr inline std::string_view unholdable_reason = std::define_static_string("it is '" + std::string(util::type_name<E>) + "'");
 
+/// typeid of each position a T* can hold; nullptr for ^^void and the classes above or beside T
+// A variable template, not a member of the serializer: instantiated only once its set checks out
+template <class T>
+constexpr inline auto holdable_types = [] {
+	constexpr const detail::SealedHierarchy& hierarchy = detail::sealed_hierarchy<T>;
+	std::array<const std::type_info*, hierarchy.set.size()> types{};
+	template for (constexpr std::size_t index : std::views::indices(hierarchy.set.size())) {
+		using E = typename [:hierarchy.set[index]:];
+		if constexpr (std::is_convertible_v<E*, T*>)
+			types[index] = &typeid(E);
+	}
+	return types;
+}();
+
+/// Index of type in types, types.size() if absent; nullptr entries match nothing
+// Addresses first: a type has one type_info unless a shared library holds a copy, and every failed type_info
+// comparison is a strcmp of mangled names in libstdc++. The second pass only finds such copies
+// Template and VIDE_NOINLINE only to improve compile time
+template <class = void>
+VIDE_NOINLINE std::size_t findType(std::span<const std::type_info* const> types, const std::type_info& type) {
+	for (std::size_t index = 0; index < types.size(); ++index)
+		if (types[index] == &type)
+			return index;
+	for (std::size_t index = 0; index < types.size(); ++index)
+		if (types[index] != nullptr && *types[index] == type)
+			return index;
+	return types.size();
+}
+
 // Template and VIDE_NOINLINE only to improve compile time
 template <class = void>
 [[noreturn]] VIDE_NOINLINE void throwUnsealedType(const std::type_info& type, std::string_view pointer) {
@@ -131,10 +161,11 @@ private:
 	template <class Archive>
 	static void saveObject(Archive& ar, const Pointer& var, const void* object) {
 		const std::type_info& type = typeid(*var);
+		const std::size_t position = sealed_detail::findType(sealed_detail::holdable_types<T>, type);
 		template for (constexpr std::size_t index : std::views::indices(hierarchy.set.size())) {
 			using E = typename [:hierarchy.set[index]:];
 			if constexpr (std::is_convertible_v<E*, T*>) {
-				if (type == typeid(E)) {
+				if (position == index) {
 					ar.nvp("type", static_cast<sealed_id_t>(index + 1));
 					ar.nvp("data", *static_cast<const E*>(object));
 					return;

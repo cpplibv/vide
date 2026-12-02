@@ -286,7 +286,9 @@ public:
 		} else {
 			object = access::construct<E>();
 			owner = traits::adopt(object); // adopt owns it even when it throws
-			keep(pending, owner, util::object_type<E>, upcast_fn<E>, object);
+			// keep() ignores them unless shared, but naming them instantiates the polymorphic base tables of E
+			if constexpr (shared)
+				keep(pending, owner, util::object_type<E>, upcast_fn<E>, object);
 		}
 
 		ar.nvp("data", *object);

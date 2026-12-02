@@ -67,6 +67,7 @@ struct enum_domain_resolution {
 	/// Reflected constant of the specified domain; null without one, or with several
 	std::meta::info domain;
 	int source_count = 0;
+	bool has_enumerators = false;
 	/// Every domain found, as written: "[[=vide::enumerators]], count [[=vide::end_value]]"
 	std::string_view sources;
 	/// Domains in the wrong place: "[[=vide::end_value]] on the enum, [[=vide::unbounded]] on red"
@@ -101,7 +102,9 @@ consteval enum_domain_resolution resolve_enum_domain() {
 			append(misplaced, remove_cv(type) == ^^end_value_t ? "[[=vide::end_value]] on the enum" : "[[=vide::max_value]] on the enum");
 	}
 
-	for (const auto enumerator : enumerators_of(^^E)) {
+	const auto enumerator_list = enumerators_of(^^E);
+	resolution.has_enumerators = !enumerator_list.empty();
+	for (const auto enumerator : enumerator_list) {
 		for (const auto annotation : annotations_of(enumerator)) {
 			const auto type = type_of(annotation);
 			const auto name = std::string(identifier_of(enumerator));
@@ -123,18 +126,20 @@ consteval enum_domain_resolution resolve_enum_domain() {
 template <class E>
 constexpr inline enum_domain_resolution enum_domain_resolution_of = resolve_enum_domain<E>();
 
-/// The specified domain, else the default
+/// The specified domain, else the default (vide/macros.hpp); null under VIDE_STRICT_ENUM_DOMAIN
 template <class E>
 consteval std::meta::info effective_enum_domain() {
 	const auto resolution = enum_domain_resolution_of<E>;
 	if (resolution.source_count != 0)
 		return resolution.domain;
 	if (VIDE_STRICT_ENUM_DOMAIN)
-		return std::meta::reflect_constant(enumerators);
-	return std::meta::reflect_constant(unbounded);
+		return {};
+	if (VIDE_RELAXED_ENUM_DOMAIN || !resolution.has_enumerators)
+		return std::meta::reflect_constant(unbounded);
+	return std::meta::reflect_constant(enumerators);
 }
 
-/// Null unless the domain is well-formed: exactly one or none, nothing misplaced
+/// Null unless the domain is well-formed: exactly one, or a default; nothing misplaced
 template <class E>
 consteval std::meta::info valid_enum_domain() {
 	// A branch of its own: naming enum_domain_resolution_of instantiates it, which an opaque enum cannot survive
@@ -247,11 +252,16 @@ consteval std::string_view misplaced_enum_domain_message() {
 }
 
 template <class T>
+consteval std::string_view missing_enum_domain_message() {
+	return diagnostic_message(
+			"    ERROR: Vide found no domain for the enum [" + diagnostic_name<T>() + "], VIDE_STRICT_ENUM_DOMAIN requires one.\n" +
+			std::string(enum_domain_options));
+}
+
+template <class T>
 consteval std::string_view empty_enum_domain_message() {
-	const bool defaulted = enum_domain_resolution_of<T>.source_count == 0;
 	return diagnostic_message(
 			"    ERROR: Vide found no enumerators in the enum [" + diagnostic_name<T>() + "], its enumerators domain is empty.\n" +
-			std::string(defaulted ? "    VIDE_STRICT_ENUM_DOMAIN gives every enum without a domain its enumerators.\n" : "") +
 			std::string(enum_domain_options));
 }
 
@@ -281,7 +291,9 @@ struct enum_domain {
 				static_assert(false, detail::misplaced_enum_domain_message<T>());
 			} else if constexpr (resolution.source_count > 1) {
 				static_assert(false, detail::ambiguous_enum_domain_message<T>());
-			} else if constexpr (detail::has_enum_domain_of_type<T>(^^enumerators_t) && enumerators_of(^^T).empty()) {
+			} else if constexpr (resolution.source_count == 0 && VIDE_STRICT_ENUM_DOMAIN) {
+				static_assert(false, detail::missing_enum_domain_message<T>());
+			} else if constexpr (detail::has_enum_domain_of_type<T>(^^enumerators_t) && !resolution.has_enumerators) {
 				static_assert(false, detail::empty_enum_domain_message<T>());
 			} else {
 				static constexpr auto domain = [:detail::effective_enum_domain<T>():];

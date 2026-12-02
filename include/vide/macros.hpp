@@ -107,12 +107,22 @@
 
 // =================================================================================================
 
+// Domain of an enum that specifies none (domains: vide/enum.hpp). By default its declared enumerators, as
+// [[=vide::enumerators]]; unbounded for an enum without enumerators: enum class Handle : std::uint32_t {};
+
 #ifndef VIDE_STRICT_ENUM_DOMAIN
-/// Domain of an enum that specifies none. 0, the default: unbounded, every underlying value is valid.
-/// 1: its declared enumerators only, as [[=vide::enumerators]]; an enum without enumerators fails to compile.
-/// Domains are specified in vide/enum.hpp
+/// 1: an enum without a domain fails to compile when serialized. Defaults to disabled.
 #define VIDE_STRICT_ENUM_DOMAIN 0
 #endif // VIDE_STRICT_ENUM_DOMAIN
+
+#ifndef VIDE_RELAXED_ENUM_DOMAIN
+/// 1: an enum without a domain is unbounded, every underlying value is valid. Defaults to disabled.
+#define VIDE_RELAXED_ENUM_DOMAIN 0
+#endif // VIDE_RELAXED_ENUM_DOMAIN
+
+#if VIDE_STRICT_ENUM_DOMAIN && VIDE_RELAXED_ENUM_DOMAIN
+#error "VIDE_STRICT_ENUM_DOMAIN and VIDE_RELAXED_ENUM_DOMAIN exclude each other"
+#endif
 
 #ifndef VIDE_DIAGNOSTIC_COLORS
 /// Specifies whether vide's own compile errors highlight type names with ANSI color escapes. Defaults to disabled.

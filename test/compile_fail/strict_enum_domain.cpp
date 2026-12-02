@@ -1,5 +1,4 @@
-// Expected: no enumerators in the enum \[Handle\], its enumerators domain is empty
-// Expected: VIDE_STRICT_ENUM_DOMAIN gives every enum without a domain its enumerators
+// Expected: no domain for the enum \[Mode\], VIDE_STRICT_ENUM_DOMAIN requires one
 // Expected: Specify one domain
 
 #define VIDE_STRICT_ENUM_DOMAIN 1
@@ -8,8 +7,11 @@
 #include <vide/type/enum.hpp>
 
 
-enum class Handle : int {};
+enum class Mode {
+	read,
+	write,
+};
 
-void save_it(vide::BinaryOutputArchive& ar, const Handle& value) {
+void save_it(vide::BinaryOutputArchive& ar, const Mode& value) {
 	ar(value);
 }

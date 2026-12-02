@@ -46,12 +46,12 @@ namespace vide { // ------------------------------------------------------------
 // (vide/type/enum.hpp), so annotating an enum costs next to nothing
 
 /// Enum domain: every underlying value is valid. enum class [[=vide::unbounded]] Flags { ... };
-/// Enums without a domain get it too, unless VIDE_STRICT_ENUM_DOMAIN is on
+/// Default of enums without a domain under VIDE_RELAXED_ENUM_DOMAIN, otherwise of those without enumerators
 struct unbounded_t {};
 constexpr inline unbounded_t unbounded;
 
 /// Enum domain: the declared enumerators only. enum class [[=vide::enumerators]] Mode { read = 1, write = 4 };
-/// Enums without a domain get it under VIDE_STRICT_ENUM_DOMAIN
+/// Default of enums without a domain that have enumerators
 struct enumerators_t {};
 constexpr inline enumerators_t enumerators;
 

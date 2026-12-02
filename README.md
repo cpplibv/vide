@@ -442,11 +442,12 @@ template <>
 constexpr inline auto vide::enum_domain_of<lib::Color> = vide::end_value(lib::Color::count);
 ```
 
-Enums without a domain are unbounded. With `VIDE_STRICT_ENUM_DOMAIN=1` they accept their enumerators only.
-Unbounded enums are bulk copied by the binary archives.
+An enum without a domain accepts its enumerators only, or any value if it has none
+(`enum class Handle : std::uint32_t {};`). `VIDE_STRICT_ENUM_DOMAIN=1` requires a domain on every serialized enum,
+`VIDE_RELAXED_ENUM_DOMAIN=1` makes enums without one unbounded.
+Binary archives can bulk copy unbounded enums.
 
-Including `vide/enum.hpp` costs almost nothing, so it can go on the declaration. Serializing the enum needs
-`vide/type/enum.hpp`, which `vide/vide.hpp` includes.
+Including `vide/enum.hpp` is cheap.
 
 ## Proxy archives
 
@@ -620,7 +621,8 @@ Define these before including vide, or project wide.
 | `VIDE_SIZE_TYPE` | `std::uint32_t` | Type of stored container sizes |
 | `VIDE_POLYMORPHIC_ID_TYPE` | `std::uint16_t` | Type of stored polymorphic ids |
 | `VIDE_SEALED_ID_TYPE` | `std::uint8_t` | Type of stored sealed positions; bounds a sealed list to 255 types |
-| `VIDE_STRICT_ENUM_DOMAIN` | `0` | Enums without a domain accept their enumerators only, instead of every value |
+| `VIDE_STRICT_ENUM_DOMAIN` | `0` | Enums without a domain fail to compile, instead of accepting their enumerators |
+| `VIDE_RELAXED_ENUM_DOMAIN` | `0` | Enums without a domain accept every value, instead of their enumerators |
 | `VIDE_DIAGNOSTIC_COLORS` | `0` | Highlight type names in vide's compile errors with ANSI colors; logs without ANSI support show the escapes as text |
 | `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER` | `8` | Reservation budget as a multiple of the input size; beyond it containers grow element wise |
 | `VIDE_XML_ROOT_TAG_NAME` | `"root"` | Root element of XML archives |
@@ -692,6 +694,8 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
   `serialize_max_value` and `serialize_unbounded` (`[[=vide::unbounded]]` on the enum); the
   `serialize_enum_*` free functions become `vide::enum_domain_of<E>` specializations.
   `VIDE_STRICT_ENUM_VALUE_SET` becomes `VIDE_STRICT_ENUM_DOMAIN`
+- Enums without a domain accept their enumerators only; annotate bit flag enums with `[[=vide::unbounded]]`, or
+  define `VIDE_RELAXED_ENUM_DOMAIN=1` to accept every value as before
 
 ## Roadmap
 
@@ -717,7 +721,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Enum value sets are called enum domains; `VIDE_STRICT_ENUM_VALUE_SET` is renamed to `VIDE_STRICT_ENUM_DOMAIN`
 - Breaking: Enum domains are annotations: `[[=vide::unbounded]]`, `[[=vide::end_value(N)]]` and `[[=vide::max_value(N)]]` on the enum or bare `[[=vide::end_value]]` / `[[=vide::max_value]]` on an enumerator replace the `serialize_unbounded`, `serialize_end_value` and `serialize_max_value` enumerators
 - Breaking: Specializations of `vide::enum_domain_of` replace the `serialize_enum_unbounded`, `serialize_enum_end_value`, `serialize_enum_max_value` and `serialize_enum_verify` free functions; `vide::valid_if(predicate)` replaces `serialize_enum_verify`
-- Breaking: Under `VIDE_STRICT_ENUM_DOMAIN` an enum without a domain accepts its declared enumerators instead of failing to compile
+- Breaking: An enum without a domain accepts its enumerators only, or any value if it has none; `VIDE_RELAXED_ENUM_DOMAIN` accepts any value as before
 - Breaking: Remove `vide::NameValuePair`, `vide::make_nvp`, `VIDE_NVP` and `vide/nvp.hpp`; `ar.nvp("name", value)` names values
 - Breaking: Remove the `IgnoreNVP` archive flag and the `ignores_nvp` archive trait
 - Breaking: Remove `vide::defer`, `vide::binary_data`, `vide::make_size_tag` and `vide::make_map_item`; `ar.defer(value)` and `ar.binary_data(data, size)` replace the first two

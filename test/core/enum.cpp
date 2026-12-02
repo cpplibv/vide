@@ -14,7 +14,7 @@
 
 namespace { // ------------------------------------------------------------------------------------------
 
-// --- No domain: unbounded outside VIDE_STRICT_ENUM_DOMAIN ------------------------------------------------------------
+// --- No domain: the enumerators, unbounded without any --------------------------------------------------------------
 
 enum class test_nospec_empty : int32_t {};
 
@@ -24,15 +24,21 @@ enum class test_nospec : int32_t {
 	c,
 };
 
+enum class test_nospec_sparse : int32_t {
+	read = 1,
+	write = 4,
+};
+
 /// Annotations that are no domain are ignored, like [[=3]] on a reflected member
 enum class [[=3]] test_nospec_unrelated_annotation : int32_t {
 	a [[=4]],
 };
 
 static_assert(vide::enum_domain::is_unbounded<test_nospec_empty>);
-static_assert(vide::enum_domain::is_unbounded<test_nospec>);
-static_assert(vide::enum_domain::is_unbounded<test_nospec_unrelated_annotation>);
-static_assert(vide::enum_domain::is_binary_serializable<test_nospec>);
+static_assert(vide::enum_domain::is_binary_serializable<test_nospec_empty>);
+static_assert(!vide::enum_domain::is_unbounded<test_nospec>);
+static_assert(!vide::enum_domain::is_binary_serializable<test_nospec>);
+static_assert(!vide::enum_domain::is_unbounded<test_nospec_unrelated_annotation>);
 
 // --- Annotations on the enum -----------------------------------------------------------------------------------------
 
@@ -192,9 +198,13 @@ void verify_rejects(auto... values) {
 
 TEST_CASE("enum domains") {
 	SUBCASE("no domain") {
-		verify_accepts<test_nospec_empty>(0, 42, -42);
-		verify_accepts<test_nospec>(0, 42, -42);
-		verify_accepts<test_nospec_unrelated_annotation>(0, 42, -42);
+		verify_accepts<test_nospec_empty>(0, 42, -42, INT32_MIN, INT32_MAX);
+		verify_accepts<test_nospec>(0, 1, 2);
+		verify_rejects<test_nospec>(-1, 3, 42);
+		verify_accepts<test_nospec_sparse>(1, 4);
+		verify_rejects<test_nospec_sparse>(0, 2, 3, 5);
+		verify_accepts<test_nospec_unrelated_annotation>(0);
+		verify_rejects<test_nospec_unrelated_annotation>(1, 4);
 	}
 
 	SUBCASE("unbounded") {
@@ -261,18 +271,26 @@ TEST_CASE_TEMPLATE("enum serialization", Ar, VIDE_ALL_ARCHIVES) {
 		c,
 	};
 
+	enum class NoDomain : std::uint32_t {
+		a,
+		b,
+	};
+
 	SUBCASE("values in the set") { // A loaded enum starts as 0 (a), so b and c show a load happened
 		check_roundtrip<Ar>(Bounded::a);
 		check_roundtrip<Ar>(Bounded::b);
 		check_roundtrip<Ar>(Bounded::c);
 		check_roundtrip<Ar>(Unbounded{3});
+		check_roundtrip<Ar>(NoDomain::b);
 	}
 
 	SUBCASE("a value outside the set throws on save") {
 		CHECK_FALSE(saves<Ar>(Bounded{3}));
+		CHECK_FALSE(saves<Ar>(NoDomain{2}));
 	}
 
 	SUBCASE("a value outside the set throws on load") {
 		CHECK_THROWS_AS((std::ignore = load<Ar, Bounded>(save<Ar>(Unbounded{3}))), vide::Exception);
+		CHECK_THROWS_AS((std::ignore = load<Ar, NoDomain>(save<Ar>(Unbounded{2}))), vide::Exception);
 	}
 }

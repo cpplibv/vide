@@ -1,94 +1,110 @@
 #pragma once
 
-#include <vide/access.hpp>
-#include <vide/details/util.hpp>
+#include <vide/details/diagnostic.hpp>
+#include <vide/details/smart_ptr_protocol.hpp>
 #include <vide/serializer.hpp>
-#include <vide/smart_ptr_tag.hpp>
 #include <vide/smart_ptr_traits.hpp>
 
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <type_traits>
+#include <utility>
 
+
+namespace vide::detail { // ------------------------------------------------------------------------
+
+template <class Pointer>
+consteval std::string_view smart_ptr_array_message() {
+	return diagnostic_message(
+			"    ERROR: Vide cannot serialize [" + diagnostic_name<Pointer>() + "]: the pointer does not know the length of its array.\n"
+			"    Use std::vector or a smart pointer to std::array instead.\n");
+}
+
+/// A pointer of another kind: its serializer is in header, not included
+template <class Pointer>
+consteval std::string_view missing_kind_message(std::string_view kind, std::string_view header) {
+	return diagnostic_message(
+			"    ERROR: Vide cannot serialize [" + diagnostic_name<Pointer>() + "]: [" + diagnostic_name<smart_ptr_element_t<Pointer>>() + "] is " +
+			std::string(kind) + ",\n"
+			"    its pointers serialize through " + std::string(header) + ". Include it where the pointer is serialized.\n");
+}
+
+template <class T, class D>
+consteval std::string_view custom_deleter_load_message() {
+	return diagnostic_message(
+			"    ERROR: Vide cannot load [" + diagnostic_name<std::unique_ptr<T, D>>() + "]: it creates the object with new, which only\n"
+			"    std::default_delete releases. Specialize vide::serializer for this pointer to load it through its own allocation.\n");
+}
+
+} // namespace vide::detail ------------------------------------------------------------------------
 
 namespace vide { // --------------------------------------------------------------------------------
 
 template <class T>
-		requires (!std::is_polymorphic_v<T>)
-struct serializer<std::shared_ptr<T>> {
-	template <class Archive>
-	static void serialize(Archive& ar, std::shared_ptr<T>& var, std::uint32_t) {
-		if constexpr (Archive::is_output) {
-			if (!var) {
-				ar.nvp("ref", std::uint32_t{0});
-				return;
-			}
+struct smart_ptr_traits<std::shared_ptr<T>> {
+	using element_type = T;
+	using stored_type = std::shared_ptr<void>;
 
-			const auto* objectAddress = var.get();
-			const auto [stored, ref, new_] = ar.registerSmartPointer(objectAddress);
-			ar.nvp("ref", ref);
-			if (new_) {
-				stored.assign(var);
-				ar.nvp("data", *objectAddress);
-			}
+	/// One allocation for the object and its control block
+	static std::shared_ptr<void> make(const ObjectRecipe& recipe) {
+		return recipe.makeShared();
+	}
 
-		} else { // Archive::is_input ---
-			std::uint32_t ref;
-			ar.nvp("ref", ref);
-			if (ref == 0) {
-				var = nullptr;
-				return;
-			}
+	static std::shared_ptr<T> share(const std::shared_ptr<void>& stored, T* element) {
+		return std::shared_ptr<T>(stored, element); // Aliasing constructor
+	}
+};
 
-			const auto [stored, new_] = ar.registerSmartPointer(ref);
-			if (new_) {
-				auto ptr = smart_ptr_traits<std::shared_ptr<T>>::make();
-				auto* objectAddress = ptr.get();
-				stored.assign(ptr, util::object_type<T>, &type_tag_std_shared_ptr);
-				var = std::move(ptr);
-				ar.nvp("data", *objectAddress);
-				return;
-			}
+template <class T, class D>
+struct smart_ptr_traits<std::unique_ptr<T, D>> {
+	using element_type = T;
+	static constexpr bool shared = false;
 
-			stored.checkLoaded(ref, util::object_type<T>, type_tag_std_shared_ptr);
-			stored.copyTo(&var);
-		}
+	static std::unique_ptr<T, D> adopt(T* element) {
+		// Only std::default_delete matches the new of a loaded object
+		if constexpr (!std::is_same_v<D, std::default_delete<T>>)
+			static_assert(false, detail::custom_deleter_load_message<T, D>());
+		return std::unique_ptr<T, D>(element);
 	}
 };
 
 // -------------------------------------------------------------------------------------------------
 
-template <class T, class D>
-		requires (!std::is_polymorphic_v<T>)
-struct serializer<std::unique_ptr<T, D>> {
+/// Every smart pointer smart_ptr_traits describes, the object stored as its static type. Pointers to polymorphic types
+/// take vide/type/polymorphic.hpp, whose serializer is more constrained
+template <class Pointer>
+		requires detail::smart_ptr<Pointer>
+struct serializer<Pointer> {
+	using Protocol = detail::smart_ptr_protocol<Pointer>;
+
 	template <class Archive>
-	static void serialize(Archive& ar, std::unique_ptr<T, D>& var, std::uint32_t) {
-		if constexpr (std::is_array_v<T>) {
-			static_assert(false, detail::unique_ptr_array_message<T, D>());
-		} else if constexpr (Archive::is_output) {
-			// One bool of metadata: whether the pointer is null
-			ar.nvp("valid", var != nullptr);
-			if (var == nullptr)
-				return;
+	static void serialize(Archive& ar, Pointer& var, std::uint32_t) {
+		// Reaching here with a pointer of another kind, its header is missing
+		if constexpr (std::is_array_v<typename Protocol::element_type>)
+			static_assert(false, detail::smart_ptr_array_message<Pointer>());
+		else if constexpr (detail::polymorphic_smart_ptr<Pointer>)
+			static_assert(false, detail::missing_kind_message<Pointer>("polymorphic", "vide/type/polymorphic.hpp"));
+		else if constexpr (!Protocol::described)
+			static_assert(false, detail::undescribed_smart_ptr_message<Pointer>());
+		else if constexpr (Archive::is_output)
+			save(ar, var);
+		else
+			load(ar, var);
+	}
 
+private:
+	template <class Archive>
+	static void save(Archive& ar, const Pointer& var) {
+		if (Protocol::saveHead(ar, var))
 			ar.nvp("data", *var);
+	}
 
-		} else if constexpr (!detail::loadable_deleter<T, D>) { // Archive::is_input ---
-			static_assert(false, detail::custom_deleter_load_message<T, D>());
-		} else {
-			bool valid;
-			ar.nvp("valid", valid);
-
-			if (!valid) {
-				var = nullptr;
-				return;
-			}
-
-			using NonConstT = std::remove_const_t<T>;
-			std::unique_ptr<NonConstT, D> ptr(::vide::access::construct<NonConstT>());
-			ar.nvp("data", *ptr);
-			var = std::move(ptr);
-		}
+	template <class Archive>
+	static void load(Archive& ar, Pointer& var) {
+		if (const auto pending = Protocol::loadHead(ar, var))
+			Protocol::template loadNew<typename Protocol::value_type>(ar, var, pending);
 	}
 };
 

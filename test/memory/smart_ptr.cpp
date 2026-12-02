@@ -117,5 +117,5 @@ TEST_CASE_TEMPLATE("a shared pointee type mismatch names both types", Ar, VIDE_A
 	const std::string data = save<Ar>(std::tuple{value, value});
 	using Mismatched = std::tuple<std::shared_ptr<std::vector<int>>, std::shared_ptr<std::vector<long>>>;
 	CHECK_THROWS_WITH_AS((std::ignore = load<Ar, Mismatched>(data)),
-			doctest::Contains("previously loaded as type 'std::vector<int>' is now requested as type 'std::vector<long int>'"), vide::Exception);
+			doctest::Contains("previously loaded as type 'std::vector<int>', now it is requested as type 'std::vector<long int>'"), vide::Exception);
 }

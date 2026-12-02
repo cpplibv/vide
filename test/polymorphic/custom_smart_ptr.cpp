@@ -1,6 +1,7 @@
 #include <vide/type/polymorphic.hpp>
 #include <vide/type/std_tuple.hpp>
 
+#include <memory>
 #include <tuple>
 
 #include <doctest/doctest.h>
@@ -8,6 +9,7 @@
 #include "common/archives.hpp"
 #include "common/check_roundtrip.hpp"
 #include "common/my_intrusive_ptr_polymorphic.hpp"
+#include "common/my_shared_ptr.hpp"
 #include "common/random.hpp"
 #include "common/roundtrip.hpp"
 #include "common/serialization_calls.hpp"
@@ -73,4 +75,28 @@ TEST_CASE_TEMPLATE("polymorphic custom smart pointer", Ar, VIDE_ALL_ARCHIVES) {
 	// Six objects, each serialized once; the four derived ones reach Base through base_class()
 	calls.check<Derived>(4);
 	calls.check<Base>(6);
+}
+
+TEST_CASE_TEMPLATE("polymorphic custom smart pointer making its objects", Ar, VIDE_ALL_ARCHIVES) {
+	auto gen = test_rng();
+
+	const my::shared_ptr<Base> base(std::make_shared<Base>(random_value<int>(gen)));
+	const my::shared_ptr<Base> derived(std::make_shared<Derived>(random_value<int>(gen)));
+	const my::shared_ptr<Derived> derived_as_derived(std::static_pointer_cast<Derived>(derived));
+	const my::shared_ptr<Base> null;
+
+	const CallLog calls;
+	const auto [base1, derived1, derived2, null1] = roundtrip<Ar>(std::tuple{base, derived, derived_as_derived, null});
+
+	REQUIRE(base1);
+	REQUIRE(derived1);
+	CHECK_EQ(*base1, *base);
+	CHECK_EQ(*derived1, *derived);
+	CHECK(dynamic_cast<const Derived*>(derived1.get()));
+	CHECK_EQ(derived2.get(), derived1.get());
+	CHECK_EQ(derived1.use_count(), 2);
+	CHECK_FALSE(null1);
+
+	calls.check<Derived>(1);
+	calls.check<Base>(2);
 }

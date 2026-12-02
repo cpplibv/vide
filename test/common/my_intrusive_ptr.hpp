@@ -1,20 +1,14 @@
 #pragma once
 
-#include <cstdint>
+#include <cstddef>
 #include <type_traits>
 
-#include <vide/access.hpp>
-#include <vide/details/util.hpp>
-#include <vide/serializer.hpp>
-#include <vide/smart_ptr_tag.hpp>
+#include <vide/smart_ptr_traits.hpp>
 
 #include "serialization_calls.hpp"
 
 
-
 namespace my { // ----------------------------------------------------------------------------------
-
-constexpr inline vide::SmartPtrTag type_tag_my_intrusive_ptr{"my::intrusive_ptr"};
 
 template <typename T>
 struct intrusive_ptr {
@@ -131,46 +125,12 @@ struct intrusive_ptr {
 } // namespace my ----------------------------------------------------------------------------------
 
 template <class T>
-		requires (!std::is_polymorphic_v<T>)
-struct vide::serializer<my::intrusive_ptr<T>> {
-	template <class Archive>
-	static void serialize(Archive& ar, my::intrusive_ptr<T>& var, std::uint32_t) {
-		if constexpr (Archive::is_output) {
-			if (!var) {
-				ar.nvp("ref", std::uint32_t{0});
-				return;
-			}
+struct vide::smart_ptr_traits<my::intrusive_ptr<T>> {
+	using element_type = T;
+	static constexpr bool shared = true;
 
-			const auto* objectAddress = var.get();
-			const auto [stored, ref, new_] = ar.registerSmartPointer(objectAddress);
-			ar.nvp("ref", ref);
-			if (new_) {
-				stored.assign(var);
-				ar.nvp("data", *objectAddress);
-			}
-
-		} else { // Archive::is_input ---
-			std::uint32_t ref;
-			ar.nvp("ref", ref);
-			if (ref == 0) {
-				var = nullptr;
-				return;
-			}
-
-			const auto [stored, new_] = ar.registerSmartPointer(ref);
-			if (new_) {
-				using NonConstT = std::remove_const_t<T>;
-				my::intrusive_ptr<NonConstT> ptr(::vide::access::construct<NonConstT>());
-				NonConstT* objectAddress = ptr.get();
-				stored.assign(ptr, vide::util::object_type<T>, &my::type_tag_my_intrusive_ptr);
-				var = std::move(ptr);
-				ar.nvp("data", *objectAddress);
-				return;
-			}
-
-			stored.checkLoaded(ref, vide::util::object_type<T>, my::type_tag_my_intrusive_ptr);
-			stored.copyTo(&var);
-		}
+	static my::intrusive_ptr<T> adopt(T* element) {
+		return my::intrusive_ptr<T>(element);
 	}
 };
 

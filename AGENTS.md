@@ -42,8 +42,8 @@ Requires GCC 16+ (`-freflection` is always on), CMake 3.24+, Ninja. Build types:
 
 ```sh
 cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=DEV -DCMAKE_LINKER_TYPE=LLD
-ninja -C build/dev -j 8
-ctest --test-dir build/dev -j 8 --output-on-failure
+ninja -C build/dev -j 12
+ctest --test-dir build/dev -j 12 --output-on-failure
 ```
 
 - Always link with LLD (`-DCMAKE_LINKER_TYPE=LLD`)

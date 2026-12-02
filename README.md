@@ -343,6 +343,27 @@ is pulled in implicitly.
 | `boost_flat_map`, `boost_flat_set` | `boost::container::flat_(multi)map`, `flat_(multi)set` |
 | `reflection` | Reflection based serialization |
 
+### Custom smart pointers
+
+A `vide::smart_ptr_traits` specialization (`vide/smart_ptr_traits.hpp`) is all a smart pointer needs: plain and
+polymorphic pointees, and shared objects, work as for the std pointers. A pointer that owns an object made by `new`
+adopts it:
+
+```cpp
+template <class T>
+struct vide::smart_ptr_traits<my::intrusive_ptr<T>> {
+	using element_type = T;
+	static constexpr bool shared = true; // Saved once, every ref to it loads the same object
+	static my::intrusive_ptr<T> adopt(T* element) { return my::intrusive_ptr<T>(element); }
+};
+```
+
+A shared pointer with an owner of its own makes the object from a `vide::ObjectRecipe` (size, alignment, construct
+and destroy), keeps it as `stored_type`, the same for every `T`, and shares it as a pointer to `T`; see
+`vide/type/memory.hpp` for `std::shared_ptr`. The pointer itself is null when default constructed, converts to `bool`
+and reaches its object through `operator*`. A shared object cannot be referenced again through another pointer
+template.
+
 ## Validation and security
 
 vide treats input data as untrusted:
@@ -604,6 +625,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - `VIDE_CLASS_VERSION` becomes `serialize_class_version`; versioned serializers without one no longer store a version, so their data has to be re-saved
 - Code using polymorphic pointers or `VIDE_REGISTER_TYPE` includes `vide/type/polymorphic.hpp` explicitly
 - `VIDE_REGISTER_TYPE_WITH_NAME(T, "name")` becomes `VIDE_REGISTER_TYPE_WITH_NAME("name", T)`; `VIDE_REGISTER_POLYMORPHIC_RELATION` is gone
+- A custom smart pointer serializer becomes a [`vide::smart_ptr_traits`](#custom-smart-pointers) specialization
 - Custom text archives provide public `setNextName`, `startNode` and `finishNode`
 - `ar(vide::make_nvp("x", x))` and `ar(VIDE_NVP(x))` become `ar.nvp("x", x)`
 - `ar(vide::base_class<B>(this))` becomes `ar.template base_class<B>(this)`, the same for `virtual_base_class`
@@ -659,9 +681,9 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: Rename `vide::base_class` and `vide::virtual_base_class` to `vide::BaseClass` and `vide::VirtualBaseClass`; `ar.base_class<B>(this)` and `ar.virtual_base_class<B>(this)` are unchanged
 - Breaking: `vide::BinaryData` is templated on the element size instead of the pointer type and holds an element count instead of a byte count
 - Breaking: `[[=vide::reflect]]` on the class replaces `using serialize_enable_reflection = void` for reflection based serialization, and derived classes no longer inherit it
-- Breaking: Custom smart pointer serializers pass `vide::util::object_type<T>` to `StoredInputPointer::assign` instead of `typeid(T)`; `vide::util::type_name<T>` replaces `vide::util::demangledName<T>()`
+- Breaking: `vide::util::type_name<T>` replaces `vide::util::demangledName<T>()`
 - Breaking: Remove `VIDE_REGISTER_POLYMORPHIC_RELATION`; a registered type converts to its public bases without `base_class` calls or relations
-- Breaking: Custom smart pointers to polymorphic types specialize `vide::smart_ptr_traits` instead of providing their own save and load functions; `vide::detail::PolymorphicCasters` and `getBindingMapOutput` are removed
+- Breaking: Custom smart pointers specialize `vide::smart_ptr_traits` instead of providing their own serializers, for polymorphic and non-polymorphic pointees alike, and load registered polymorphic types whatever their owner; `vide::SmartPtrTag`, `vide::detail::PolymorphicCasters` and `getBindingMapOutput` are removed
 - Breaking: `VIDE_REGISTER_TYPE` stores the qualified name of the type instead of the macro argument as written, which changes the data of types registered through an alias, without full qualification or inside an inline namespace
 - Breaking: Template specializations, local types and types in unnamed namespaces need `VIDE_REGISTER_TYPE_WITH_NAME`
 - Breaking: `VIDE_REGISTER_TYPE_WITH_NAME(Name, Type)` takes the name first, so the type may contain commas
@@ -688,6 +710,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: `utf8` validator for `std::string` and other ranges of single byte characters
 - Breaking: `type/std_queue.hpp` no longer includes `type/functional.hpp`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
+- Improve: A smart pointer to a polymorphic type names the missing `vide/type/polymorphic.hpp` in its compile error
 - Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
 - Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations

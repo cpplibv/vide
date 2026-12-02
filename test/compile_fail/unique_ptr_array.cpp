@@ -1,5 +1,5 @@
 // Expected: cannot serialize \[std::unique_ptr<int \[\].*\]: the pointer does not know the length of its array
-// Expected: Use std::vector or a std::unique_ptr to std::array instead
+// Expected: Use std::vector or a smart pointer to std::array instead
 
 #include <vide/archive/binary.hpp>
 #include <vide/type/memory.hpp>

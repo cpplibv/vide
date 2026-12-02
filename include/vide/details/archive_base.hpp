@@ -236,7 +236,7 @@ public:
 	VIDE_NOINLINE RegisterSmartPointerResult registerSmartPointer(const std::uint32_t ref) {
 		assert(ref != 0);
 		auto& stored = storedSmartPointerMap[ref];
-		return {stored, stored.pointerType == nullptr};
+		return {stored, stored.family == nullptr};
 	}
 
 	struct RegisterPolymorphicTypeResult {

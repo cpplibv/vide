@@ -1,30 +1,25 @@
 #pragma once
 
-#include <vide/access.hpp>
-#include <vide/details/diagnostic.hpp>
 #include <vide/details/polymorphic_helper.hpp>
 #include <vide/details/polymorphic_impl.hpp>
-#include <vide/details/stored_smart_ptr.hpp>
+#include <vide/details/smart_ptr_protocol.hpp>
 #include <vide/details/traits.hpp>
 #include <vide/details/util.hpp>
 #include <vide/details/vide_types.hpp>
 #include <vide/exception.hpp>
 #include <vide/macros.hpp>
 #include <vide/serializer.hpp>
-#include <vide/smart_ptr_tag.hpp>
 #include <vide/smart_ptr_traits.hpp>
 #include <vide/type/memory.hpp>
 #include <vide/type/std_string.hpp>
 #include <vide/traits/underlying_archive.hpp>
 
-#include <cassert>
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <typeindex>
 #include <typeinfo>
-#include <utility>
 
 
 /// Registers a polymorphic type, so pointers to its bases save and load it. Stored under its qualified name:
@@ -108,6 +103,13 @@ VIDE_NOINLINE const OutputSerializers& getPolymorphicOutputSerializers(
 	return it->second;
 }
 
+/// Output binding registered for objectType with the archive of ar
+template <class Archive>
+const OutputSerializers& getPolymorphicOutputSerializers(Archive&, const std::type_info& objectType, bool isAbstract) {
+	using Underlying = underlying_archive_t<Archive>;
+	return getPolymorphicOutputSerializers(typeid(Underlying), util::type_name<Underlying>, objectType, isAbstract);
+}
+
 // Template and VIDE_NOINLINE only to improve compile time
 template <class = void>
 [[noreturn]] VIDE_NOINLINE void throwNotDefaultConstructible(std::string_view typeName) {
@@ -126,233 +128,69 @@ InputSerializers loadPolymorphicSerializers(Archive& ar, polymorphic_id_t polymo
 	return serializer;
 }
 
-/// The loadingType subobject of the object loaded earlier under ref through the pointer family tag
-// Template and VIDE_NOINLINE only to improve compile time
-template <class = void>
-VIDE_NOINLINE void* getLoadedElement(const detail::StoredInputPointer& stored, std::uint32_t ref, const util::ObjectType& loadingType, const SmartPtrTag& tag) {
-	if (stored.pointerType != &tag)
-		throw Exception(
-				"Type mismatch. Polymorphic pointer type '" + std::string(tag.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as a different '" +
-				std::string(stored.pointerType->name) + "' pointer type.");
-
-	if (stored.objectType == loadingType)
-		return stored.object;
-
-	if (stored.upcast == nullptr)
-		throw Exception(
-				"Type mismatch. Polymorphic '" + std::string(tag.name) + "' referenced with ref [" + std::to_string(ref) + "] was previously loaded as non-polymorphic type '" +
-				std::string(stored.objectType.name) + "', but now it is requested as polymorphic type '" + std::string(loadingType.name) + "'.");
-
-	return stored.upcast(stored.object, *loadingType.info);
-}
-
-/// Shared pointers with a control block outside the object, see smart_ptr_traits
-template <class Traits>
-concept makes_owner = Traits::shared && requires {
-	typename Traits::stored_type;
-	Traits::make();
-};
-
-template <class Pointer>
-concept polymorphic_smart_ptr = requires { typename smart_ptr_traits<Pointer>::element_type; } &&
-		std::is_polymorphic_v<typename smart_ptr_traits<Pointer>::element_type>;
-
-template <class Pointer>
-consteval std::string_view unmade_smart_ptr_message() {
-	return detail::diagnostic_message(
-			"    ERROR: Vide cannot load polymorphic objects into [" + detail::diagnostic_name<Pointer>() + "]: the registry makes only\n"
-			"    std::shared_ptr owners. Give its vide::smart_ptr_traits adopt() instead of make().\n");
-}
-
-/// Writes the ref of object for shared pointers; false when an earlier ref saved the object already
-template <class Traits, class Archive, class Pointer>
-bool registerSavedPointer(Archive& ar, const Pointer& var, const void* object) {
-	if constexpr (Traits::shared) {
-		const auto [stored, ref, new_] = ar.registerSmartPointer(object);
-		ar.nvp("ref", ref);
-		if (new_)
-			stored.assign(var);
-		return new_;
-	} else {
-		return true;
-	}
-}
-
-template <class Traits, class Archive, class Pointer>
-void savePolymorphicPointer(Archive& ar, const Pointer& var) {
-	using T = typename Traits::element_type;
-
-	if constexpr (Traits::shared) {
-		if (!var) {
-			ar.nvp("ref", std::uint32_t{0});
-			return;
-		}
-	} else {
-		// One bool of metadata: whether the pointer is null
-		ar.nvp("valid", static_cast<bool>(var));
-		if (!var)
-			return;
-	}
-
-	const std::type_info& objectType = typeid(*var);
-
-	// An abstract T is never the dynamic type
-	if constexpr (!std::is_abstract_v<T>) {
-		if (objectType == typeid(T)) {
-			// The static type is the dynamic type: no casts, no registered type, polymorphic_id 0
-			if (registerSavedPointer<Traits>(ar, var, var.get())) {
-				ar.nvp("polymorphic_id", polymorphic_id_t{0});
-				ar.nvp("data", *var);
-			}
-			return;
-		}
-	}
-
-	const auto& serializers = getPolymorphicOutputSerializers(
-			typeid(underlying_archive_t<Archive>), util::type_name<Archive>, objectType, std::is_abstract_v<T>);
-	const void* object = serializers.downcast(var.get(), typeid(T));
-	if (registerSavedPointer<Traits>(ar, var, object))
-		serializers.save(&to_underlying_ar(ar), object);
-}
-
-/// Owner of a new object whose data is not loaded yet. A shared one is in the stored slot already: that is what
-/// lets a cycle back to the object find it
-template <class Pointer>
-struct CreatedPointer {
-	Pointer owner;
-	/// The whole object
-	void* object;
-};
-
-/// Object of the static type itself, polymorphic_id 0
-template <class Traits, class Pointer>
-CreatedPointer<Pointer> createExact([[maybe_unused]] detail::StoredInputPointer* stored) {
-	using T = typename Traits::element_type;
-	using NonConstT = std::remove_const_t<T>;
-
-	if constexpr (makes_owner<Traits>) {
-		auto made = Traits::make();
-		NonConstT* object = made.get();
-		stored->assign(typename Traits::stored_type(made), util::object_type<T>, &Traits::tag, &detail::polymorphicUpcast<NonConstT>, object);
-		return {Pointer(std::move(made)), object};
-	} else {
-		NonConstT* object = access::construct<NonConstT>();
-		Pointer owner = Traits::adopt(object);
-		if constexpr (Traits::shared)
-			stored->assign(owner, util::object_type<T>, &Traits::tag, &detail::polymorphicUpcast<NonConstT>, object);
-		return {std::move(owner), object};
-	}
-}
-
-/// Object of a registered type
-template <class Traits, class Pointer>
-CreatedPointer<Pointer> createRegistered([[maybe_unused]] detail::StoredInputPointer* stored, const InputSerializers& serializers) {
-	using T = typename Traits::element_type;
-
-	if constexpr (makes_owner<Traits>) {
-		if constexpr (!std::is_same_v<typename Traits::stored_type, std::shared_ptr<void>>) {
-			static_assert(false, unmade_smart_ptr_message<Pointer>());
-		} else {
-			std::shared_ptr<void> made = serializers.makeShared();
-			void* object = made.get();
-			auto* element = static_cast<T*>(serializers.upcast(object, typeid(T)));
-			Pointer owner = Traits::share(made, element);
-			stored->assign(std::move(made), serializers.objectType, &Traits::tag, serializers.upcast, object);
-
-			return {std::move(owner), object};
-		}
-	} else {
-		const auto [object, element] = serializers.construct(typeid(T));
-		Pointer owner = Traits::adopt(static_cast<T*>(element));
-		if constexpr (Traits::shared)
-			stored->assign(owner, serializers.objectType, &Traits::tag, serializers.upcast, object);
-
-		return {std::move(owner), object};
-	}
-}
-
-/// Pointer to the object loaded earlier under ref
-template <class Traits, class Pointer>
-Pointer shareLoaded(detail::StoredInputPointer& stored, std::uint32_t ref) {
-	using T = typename Traits::element_type;
-
-	auto* element = static_cast<T*>(getLoadedElement(stored, ref, util::object_type<T>, Traits::tag));
-
-	if constexpr (makes_owner<Traits>) {
-		typename Traits::stored_type owner;
-		stored.copyTo(&owner);
-		return Traits::share(owner, element);
-	} else {
-		return Traits::adopt(element);
-	}
-}
-
-template <class Traits, class Archive, class Pointer>
-void loadPolymorphicPointer(Archive& ar, Pointer& var) {
-	using T = typename Traits::element_type;
-
-	detail::StoredInputPointer* stored = nullptr;
-	if constexpr (Traits::shared) {
-		std::uint32_t ref;
-		ar.nvp("ref", ref);
-		if (ref == 0) {
-			var = Pointer();
-			return;
-		}
-
-		const auto [stored_, new_] = ar.registerSmartPointer(ref);
-		if (!new_) {
-			var = shareLoaded<Traits, Pointer>(stored_, ref);
-			return;
-		}
-
-		stored = &stored_;
-
-	} else {
-		bool valid;
-		ar.nvp("valid", valid);
-		if (!valid) {
-			var = Pointer();
-			return;
-		}
-	}
-
-	polymorphic_id_t polymorphic_id;
-	ar.nvp("polymorphic_id", polymorphic_id);
-
-	if (polymorphic_id == 0) {
-		// The static type is the dynamic type
-		if constexpr (std::is_abstract_v<T> || !traits::is_default_constructible<T>) {
-			// The pointer serializer of T is this one: the error has to come from here, not from a recursion
-			throwNotDefaultConstructible(util::type_name<T>);
-		} else {
-			auto created = createExact<Traits, Pointer>(stored);
-			ar.nvp("data", *static_cast<std::remove_const_t<T>*>(created.object));
-			var = std::move(created.owner);
-		}
-
-		return;
-	}
-
-	const auto serializers = loadPolymorphicSerializers(ar, polymorphic_id);
-	auto created = createRegistered<Traits, Pointer>(stored, serializers);
-	serializers.load(&to_underlying_ar(ar), created.object);
-	var = std::move(created.owner);
-}
-
 } // namespace vide::polymorphic_detail ===========================================================
 namespace vide { // -------------------------------------------------------------------------------
 
-/// Polymorphic pointers of every type smart_ptr_traits describes
+/// Pointers to polymorphic types, of every type smart_ptr_traits describes. Stored with the polymorphic id of the
+/// dynamic type, and its registered name at the first use of the id. Id 0 is the static type itself, which needs no
+/// registration
 template <class Pointer>
-		requires polymorphic_detail::polymorphic_smart_ptr<Pointer>
+		requires detail::polymorphic_smart_ptr<Pointer>
 struct serializer<Pointer> {
+	using Protocol = detail::smart_ptr_protocol<Pointer>;
+	using T = typename Protocol::element_type;
+
 	template <class Archive>
 	static void serialize(Archive& ar, Pointer& var, std::uint32_t) {
-		if constexpr (Archive::is_output)
-			polymorphic_detail::savePolymorphicPointer<smart_ptr_traits<Pointer>>(ar, var);
+		if constexpr (!Protocol::described)
+			static_assert(false, detail::undescribed_smart_ptr_message<Pointer>());
+		else if constexpr (Archive::is_output)
+			save(ar, var);
 		else
-			polymorphic_detail::loadPolymorphicPointer<smart_ptr_traits<Pointer>>(ar, var);
+			load(ar, var);
+	}
+
+private:
+	template <class Archive>
+	static void save(Archive& ar, const Pointer& var) {
+		const void* object = Protocol::saveHead(ar, var);
+		if (object == nullptr)
+			return;
+
+		const std::type_info& objectType = typeid(*var);
+
+		// An abstract T is never the dynamic type
+		if constexpr (!std::is_abstract_v<T>) {
+			if (objectType == typeid(T)) {
+				ar.nvp("polymorphic_id", polymorphic_id_t{0});
+				ar.nvp("data", *var);
+				return;
+			}
+		}
+
+		const auto& serializers = polymorphic_detail::getPolymorphicOutputSerializers(ar, objectType, std::is_abstract_v<T>);
+		serializers.checkBase(typeid(T));
+		serializers.save(&to_underlying_ar(ar), object);
+	}
+
+	template <class Archive>
+	static void load(Archive& ar, Pointer& var) {
+		const auto pending = Protocol::loadHead(ar, var);
+		if (!pending)
+			return;
+
+		polymorphic_id_t polymorphic_id;
+		ar.nvp("polymorphic_id", polymorphic_id);
+
+		if (polymorphic_id != 0) {
+			Protocol::loadRegistered(ar, var, pending, polymorphic_detail::loadPolymorphicSerializers(ar, polymorphic_id));
+		} else if constexpr (std::is_abstract_v<T> || !traits::is_default_constructible<T>) {
+			// The static type is the dynamic type. The pointer serializer of T is this one: the error has to come
+			// from here, not from a recursion
+			polymorphic_detail::throwNotDefaultConstructible(util::type_name<T>);
+		} else {
+			Protocol::template loadNew<typename Protocol::value_type>(ar, var, pending);
+		}
 	}
 };
 

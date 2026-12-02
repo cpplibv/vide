@@ -27,7 +27,7 @@ template <class T>
 
 /// Readable name of T for messages, without default template arguments: "std::vector<int>"
 template <class T>
-constexpr inline std::string_view type_name = std::define_static_string(std::meta::display_string_of(^^T));
+constexpr inline std::string_view type_name = std::meta::display_string_of(^^T);
 
 /// Name behind a type_info, for types only known at runtime (the dynamic type of an object). Spelled
 /// the platform's way, "std::vector<int, std::allocator<int> >" (Itanium ABI) or

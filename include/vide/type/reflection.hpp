@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <meta>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -41,6 +42,10 @@ consteval std::vector<std::meta::info> validators_of(std::meta::info member) {
 			validators.push_back(annotation);
 	return validators;
 }
+
+/// validators_of(Member), evaluated once per member instead of once per archive
+template <std::meta::info Member>
+constexpr inline std::span<const std::meta::info> member_validators = std::define_static_array(validators_of(Member));
 
 /// A loaded value the bit-field cannot hold: it would be truncated
 // Template and VIDE_NOINLINE only to improve compile time
@@ -84,7 +89,7 @@ struct serializer<T> : copy_class_version_of<T> {
 
 		static constexpr auto members = define_static_array(nonstatic_data_members_of(^^T, std::meta::access_context::unchecked()));
 		template for (constexpr std::meta::info member : members) {
-			static constexpr auto validators = define_static_array(detail::validators_of(member));
+			static constexpr auto validators = detail::member_validators<member>;
 			static constexpr auto name = identifier_of(member);
 
 			// An index pack on purpose: the validators array itself cannot be spliced as a pack

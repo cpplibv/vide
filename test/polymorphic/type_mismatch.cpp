@@ -63,7 +63,7 @@ TEST_CASE_TEMPLATE("polymorphic pointer type mismatch", Ar, VIDE_ALL_ARCHIVES) {
 		const auto pointer = std::make_shared<int>(32);
 		const std::string data = save<Ar>(std::tuple{pointer, pointer});
 		CHECK_THROWS_WITH_AS((std::ignore = load<Ar, std::tuple<std::shared_ptr<int>, std::shared_ptr<RootSimpleA>>>(data)),
-				doctest::Contains("previously loaded as non-polymorphic type 'int', but now it is requested as polymorphic type 'RootSimpleA'"),
+				doctest::Contains("previously loaded as type 'int', now it is requested as type 'RootSimpleA'"),
 				vide::Exception);
 	}
 

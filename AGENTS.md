@@ -1,7 +1,7 @@
 # vide
 
 Header-only C++26 serialization library, forked from [cereal](https://github.com/USCiLab/cereal) and **not compatible**
-with it. User docs and the change log are in `README.md`. The data format is stable since v3.0.0: a change to
+with it. User docs and the change log are in `README.md`. The data format is stable since v4.0.0: a change to
 serialized output is a breaking change.
 
 ## Layout

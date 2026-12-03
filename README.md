@@ -7,16 +7,11 @@ dependencies.
 
 ![C++26](https://img.shields.io/badge/C%2B%2B-26-blue)
 ![header-only](https://img.shields.io/badge/header--only-yes-brightgreen)
-![version](https://img.shields.io/badge/version-4.0.0--experimental-orange)
+![version](https://img.shields.io/badge/version-4.0.0-blue)
 ![license](https://img.shields.io/badge/license-BSD--3--Clause-lightgrey)
 [![CI](https://github.com/cpplibv/vide/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cpplibv/vide/actions/workflows/ci.yml)
 [![API reference](https://img.shields.io/badge/docs-doxygen-blue)](https://cpplibv.github.io/vide/)
 [![coverage](https://img.shields.io/badge/coverage-report-blue)](https://cpplibv.github.io/vide/coverage/)
-
-> [!WARNING]
-> **v4.0.0 is experimental.** It reworks the serialization entry point and the archive internals.
-> The API may still change before v4 is final, and the data of several archives and serializers
-> changed (see [Release notes](#release-notes)). The latest non-experimental release is **v3.1.0**.
 
 ## Features
 
@@ -696,7 +691,7 @@ Upstream fixes are ported by hand, up to cereal `22a1b369` (2026-07-24).
 
 ## Release notes
 
-### 4.0.0 (experimental)
+### 4.0.0
 
 - Breaking: `vide::serializer<T>` is the only entry point; free `serialize`, `save`, `load` and `*_minimal` functions are ignored
 - Breaking: Archive headers move to `vide/archive/`, type headers to `vide/type/`

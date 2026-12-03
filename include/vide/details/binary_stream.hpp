@@ -34,15 +34,15 @@ template <class = void>
 // -------------------------------------------------------------------------------------------------
 
 class BinaryWriter {
-	std::ostream& stream;
+	std::ostream* stream;
 
 public:
 	explicit BinaryWriter(std::ostream& stream) :
-		stream(stream) {}
+		stream(&stream) {}
 
 	/// Throws unless all size bytes are written
 	void write(const void* data, std::size_t size) {
-		const auto written = stream.rdbuf()->sputn(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+		const auto written = stream->rdbuf()->sputn(static_cast<const char*>(data), static_cast<std::streamsize>(size));
 		if (static_cast<std::size_t>(written) != size)
 			throw_short_write(size, written);
 	}
@@ -58,12 +58,12 @@ public:
 /// Reads from the current position of the stream up to its end, which is measured once, at construction.
 /// The stream has to be seekable: a pipe or socket stream throws
 class BinaryReader {
-	std::istream& stream;
+	std::istream* stream;
 	std::istream::pos_type end;
 
 public:
 	explicit BinaryReader(std::istream& stream) :
-		stream(stream) {
+		stream(&stream) {
 		const auto begin = stream.tellg();
 		stream.seekg(0, std::ios::end);
 		end = stream.tellg();
@@ -73,7 +73,7 @@ public:
 
 	/// Throws unless all size bytes are read
 	void read(void* data, std::size_t size) {
-		const auto readSize = stream.rdbuf()->sgetn(static_cast<char*>(data), static_cast<std::streamsize>(size));
+		const auto readSize = stream->rdbuf()->sgetn(static_cast<char*>(data), static_cast<std::streamsize>(size));
 		if (static_cast<std::size_t>(readSize) != size)
 			throw_short_read(size, readSize);
 	}
@@ -83,13 +83,13 @@ public:
 		std::uint8_t byte;
 		read(&byte, sizeof(byte));
 		if (byte > 1)
-			throw_invalid_bool(byte, static_cast<std::streamoff>(stream.tellg()) - 1);
+			throw_invalid_bool(byte, static_cast<std::streamoff>(stream->tellg()) - 1);
 		return byte == 1;
 	}
 
 	/// Bytes left unread
 	[[nodiscard]] std::size_t remaining() const {
-		return static_cast<std::size_t>(end - stream.tellg());
+		return static_cast<std::size_t>(end - stream->tellg());
 	}
 };
 

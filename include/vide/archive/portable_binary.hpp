@@ -65,6 +65,12 @@ public:
 	explicit PortableBinaryOutputArchive(std::ostream& stream) :
 		writer(stream) {}
 
+	/// Starts over on stream as if newly constructed on it, reusing the allocated memory
+	void reset(std::ostream& stream) {
+		resetState();
+		writer = detail::BinaryWriter(stream);
+	}
+
 private:
 	template <std::size_t ElementSize>
 	void write(const void* data, std::size_t count) {
@@ -121,6 +127,15 @@ class PortableBinaryInputArchive : public InputArchive<PortableBinaryInputArchiv
 public:
 	explicit PortableBinaryInputArchive(std::istream& stream) :
 		reader(stream) {
+		reserveMemoryBudget = reader.remaining() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
+	}
+
+	/// Starts over on stream as if newly constructed on it, reusing the allocated memory: loads from its current
+	/// position. Throws on an unseekable stream, which leaves the archive as it was
+	void reset(std::istream& stream) {
+		detail::BinaryReader next(stream);
+		resetState();
+		reader = next;
 		reserveMemoryBudget = reader.remaining() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
 	}
 

@@ -26,6 +26,12 @@ public:
 	explicit BinaryOutputArchive(std::ostream& stream) :
 		writer(stream) {}
 
+	/// Starts over on stream as if newly constructed on it, reusing the allocated memory
+	void reset(std::ostream& stream) {
+		resetState();
+		writer = detail::BinaryWriter(stream);
+	}
+
 public:
 	using OutputArchive::process_as;
 
@@ -60,6 +66,15 @@ class BinaryInputArchive : public InputArchive<BinaryInputArchive, BinaryArchive
 public:
 	explicit BinaryInputArchive(std::istream& stream) :
 		reader(stream) {
+		reserveMemoryBudget = reader.remaining() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
+	}
+
+	/// Starts over on stream as if newly constructed on it, reusing the allocated memory: loads from its current
+	/// position. Throws on an unseekable stream, which leaves the archive as it was
+	void reset(std::istream& stream) {
+		detail::BinaryReader next(stream);
+		resetState();
+		reader = next;
 		reserveMemoryBudget = reader.remaining() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
 	}
 

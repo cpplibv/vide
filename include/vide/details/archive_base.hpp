@@ -74,13 +74,15 @@ public:
 	using Exception = vide::Exception;
 
 public:
-	/// Serializes every value deferred with defer() so far, including the ones deferred meanwhile
+	/// Serializes every value deferred with defer() so far, including the ones deferred meanwhile; each one once,
+	/// a later call serializes only what was deferred since
 	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE void serializeDeferments() {
 		// Indexes, not iterators: a deferment may add further deferments
 		for (std::size_t i = 0; i < deferments.size(); i++)
 			deferments[i]();
+		deferments.clear();
 	}
 
 	/// Default case, does nothing
@@ -94,7 +96,7 @@ public:
 	}
 
 protected:
-	/// True on the first registration of id since the last reset()
+	/// True on the first registration of id since the last resetState()
 	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE bool registerVirtualBaseClass(const base_class_id& id) {
@@ -118,9 +120,10 @@ protected:
 		deferments.emplace_back(std::move(deferment));
 	}
 
+	/// The reset(stream) of an archive starts with it: forgets everything the previous document registered
 	// Template only to improve compile time
 	template <class = void>
-	void reset() {
+	void resetState() {
 		serializedVirtualBaseClasses.clear();
 		deferments.clear();
 		archiveVersion = 0;
@@ -179,7 +182,7 @@ public:
 	}
 
 protected:
-	/// True on the first registration of type since the last reset()
+	/// True on the first registration of type since the last resetState()
 	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE bool registerVersionedType(std::type_index type) {
@@ -188,8 +191,8 @@ protected:
 
 	// Template only to improve compile time
 	template <class = void>
-	void reset() {
-		ArchiveBase::reset();
+	void resetState() {
+		ArchiveBase::resetState();
 		storedSmartPointerMap.clear();
 		polymorphicTypeMap.clear();
 		nextPolymorphicTypeId = 1;
@@ -263,8 +266,8 @@ protected:
 
 	// Template only to improve compile time
 	template <class = void>
-	void reset() {
-		ArchiveBase::reset();
+	void resetState() {
+		ArchiveBase::resetState();
 		storedSmartPointerMap.clear();
 		polymorphicTypeMap.clear();
 		versionedTypes.clear();

@@ -211,6 +211,7 @@ if (ar.archive_version() < 2)
 | `ar.size_tag(n)`, `ar.size_tag()` | Serialize the size of a container, see [Container serializers](#container-serializers) |
 | `ar.binary_data(data, n)` | Serialize `n` elements as one block of raw memory; binary archives only |
 | `ar.archive_version(n)`, `ar.archive_version()` | Declare the archive version, first thing on the archive; read it anywhere, see [Versioning](#versioning) |
+| `ar.finish()`, `ar.reset(stream)` | Complete the archive; start over on a stream, see [Archives](#archives) |
 | `Archive::is_input`, `Archive::is_output` | Direction, for `if constexpr` |
 | `Archive::is_text_archive`, `Archive::is_binary_archive` | Format: named nodes (JSON, XML) or raw bytes without names |
 
@@ -275,7 +276,7 @@ ar.serializeDeferments();
 ```
 
 Deferred values are stored without a name, in the order they were deferred; save and load have to call
-`serializeDeferments()` at the same point.
+`serializeDeferments()` at the same point. `ar.finish()` serializes the ones still pending.
 
 ## Archives
 
@@ -288,7 +289,25 @@ Deferred values are stored without a name, in the order they were deferred; save
 | `vide/archive/proxy_archive.hpp` | `ProxyArchive<CRTP, Ar>` | Base for [proxy archives](#proxy-archives) |
 | `vide/archive/fwd.hpp` | All of the above | Forward declarations only |
 
-Text archives complete their output on destruction, so keep them in a scope.
+`ar.finish()` completes an archive: it serializes the pending deferred values and ends the document, JSON closes
+its root and XML writes the document it built in memory. Without it the destructor does that, but has to swallow
+write errors. Text archives reject values after it until `ar.reset(stream)`, which starts over as if the archive
+were newly constructed on `stream`, the same one or another, keeping its options and the memory it allocated:
+
+```cpp
+std::ostringstream os;
+vide::JSONOutputArchive ar(os);
+for (const Message& message : messages) {
+	ar.nvp("message", message);
+	ar.finish();
+	send(os.str());
+	os.str({});
+	ar.reset(os); // The next message shares no pointers or class versions with this one
+}
+```
+
+An unfinished document is dropped by `ar.reset(stream)` as it is, so it also recovers an archive after an
+exception. An input archive loads from the current position of the stream.
 
 ### Text archives
 
@@ -507,7 +526,10 @@ proxy.nvp("login", login); // Every Password is written as "***"
 ```
 
 Pointers to registered polymorphic types fall back to the underlying archive, pointers into sealed hierarchies
-stay in the proxy. A proxy can opt out of validation with
+stay in the proxy. Deferred values fall back too: `serializeDeferments()` serializes them through the underlying
+archive, so a proxy that has to see them intercepts `vide::DeferredData<T>` on both sides and serializes the value
+in place. `finish()` and `reset(stream)` are called on the archive itself, proxies do not forward them. A proxy
+can opt out of validation with
 `static constexpr bool enforce_validation = false;`.
 
 Besides values, `process_as` also sees the tags created by the archive API, so these can be intercepted too:
@@ -796,6 +818,8 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: `type/std_queue.hpp` no longer includes `type/functional.hpp`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Add: Opt-in archive version: `ar.archive_version(n)` stores one version for the whole archive, `ar.archive_version()` reads it in any serializer
+- Add: `ar.finish()` completes an archive and throws on errors the destructor has to swallow
+- Add: `ar.reset(stream)` starts an archive over on the same or another stream, reusing its memory for the next document
 - Add: Sealed hierarchies: `[[=vide::sealed{^^Move, ^^Attack}]]` on a polymorphic class lists the types its pointers may hold, which then serialize without registration, stored by position, through proxy archives too
 - Add: `VIDE_SEALED_ID_TYPE`, defaults to `std::uint8_t`
 - Improve: A smart pointer to a polymorphic or sealed type names the missing `vide/type/polymorphic.hpp` or `vide/type/sealed.hpp` in its compile error
@@ -853,6 +877,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Fix: `std::wstring`, `std::u16string`, `std::u32string`, `wchar_t`, `char8_t`, `char16_t` and `char32_t` did not compile with the XML archives, wide strings neither with JSON
 - Fix: An empty JSON output archive wrote nothing instead of `{}`
 - Fix: In JSON the name given to an array element landed on the next unnamed value after the array
+- Fix: A second `serializeDeferments()` serialized the values deferred before the first one again
 - Improve: An XML output archive left by an exception writes nothing instead of an incomplete document that loads
 - Improve: The JSON input archive reads from unseekable streams, and parses iteratively, so deeply nested input cannot overflow the stack
 - Improve: Text archives write through the stream buffer, without a sentry per character; a failed JSON write throws

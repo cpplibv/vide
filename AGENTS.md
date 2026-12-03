@@ -48,7 +48,15 @@ ctest --test-dir build/dev -j 12 --output-on-failure
 
 - Always link with LLD (`-DCMAKE_LINKER_TYPE=LLD`)
 - Coverage: `cicd/coverage.sh [build-dir] [report-dir]` (needs gcovr), a Debug build with `-DVIDE_COVERAGE=ON`;
-  report in `build/coverage/report/index.html`
+  report in `build/coverage/report/index.html`; `JOBS=n` sets the parallelism (default 8). It writes object and
+  `.gcda` files by the thousand: when the checkout sits on a slow shared mount (a Windows drive under WSL2 or in a
+  container), point build-dir at a local filesystem, `cicd/coverage.sh /tmp/vide-coverage`
+  - A cold build takes minutes, a rerun on the same build-dir only rebuilds what changed: run it in the background
+    and keep the build-dir between runs
+  - gcovr scans the source tree for `.gcno` files besides build-dir, so a coverage build left in the checkout is
+    read too; an interrupted one holds truncated files that kill gcov and fail the report: delete it
+  - Missing lines of the touched headers without the HTML: rerun the gcovr command of the script with `--txt -`
+    and a `--filter` per header
 - API reference: `cicd/docs.sh` or the `doc` target; output in `build/doc/doc/html`
 - One compile peaks around 1.0 GB of RAM; size `-j` to the machine, not the core count. A full build is ~110 targets
 - Every public header is compiled standalone (`VERIFY_INTERFACE_HEADER_SETS`), so each header must include what it uses

@@ -12,7 +12,7 @@ set -euo pipefail
 source_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 build_dir=$(realpath -m "${1:-$source_dir/build/coverage}")
 report_dir=$(realpath -m "${2:-$build_dir/report}")
-jobs=${JOBS:-12}
+jobs=${JOBS:-8}
 
 if ! command -v gcovr >/dev/null; then
 	echo "coverage.sh: gcovr not found" >&2

@@ -221,6 +221,11 @@ public:
 				detail::throw_validation_failed(message);
 	}
 
+	/// Completes the archive: serializes the pending deferments. Archives with a document to end extend it
+	void finish() {
+		serializeDeferments();
+	}
+
 public:
 	// Archives intercept types with more specialized process_as overloads, everything else ends up here.
 	// As is the archive the serializers see: the archive itself or a proxy over it
@@ -446,6 +451,11 @@ public:
 		if constexpr (ArchiveType::enforce_validation)
 			if (!pass)
 				detail::throw_validation_failed(message);
+	}
+
+	/// Loads the pending deferments; the mirror of finish() on save
+	void finish() {
+		serializeDeferments();
 	}
 
 	/// Claims room for up to numElements of T from the reserve budget and returns the number of T to reserve up

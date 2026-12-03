@@ -65,7 +65,7 @@ namespace vide { // ------------------------------------------------------------
 
 /// Saves values as an XML document under a VIDE_XML_ROOT_TAG_NAME element. Every value is an element: named
 /// after its name, or "value0", "value1", ... in its parent when unnamed. The document is built in memory and
-/// written on destruction: keep the archive in a scope
+/// written at finish() or on destruction
 class XMLOutputArchive : public OutputArchive<XMLOutputArchive, TextArchive> {
 public:
 	struct Options {
@@ -89,7 +89,7 @@ private:
 		std::uint32_t unnamedCount = 0;
 	};
 
-	std::ostream& stream;
+	std::ostream* stream;
 	Options options;
 	rapidxml::xml_document<> document;
 	/// Name of the next value, nullptr for an unnamed one
@@ -102,29 +102,37 @@ public:
 		XMLOutputArchive(stream, Options{}) {}
 
 	explicit XMLOutputArchive(std::ostream& stream, const Options& options) :
-		stream(stream),
+		stream(&stream),
 		options(options) {
-		Element* declaration = document.allocate_node(rapidxml::node_type::node_declaration);
-		declaration->append_attribute(document.allocate_attribute("version", "1.0"));
-		declaration->append_attribute(document.allocate_attribute("encoding", "utf-8"));
-		document.append_node(declaration);
-
-		Element* root = document.allocate_node(rapidxml::node_type::node_element, VIDE_XML_ROOT_TAG_NAME);
-		document.append_node(root);
-		nodes.push_back({root});
+		createDocument();
 	}
 
-	/// Writes the document. An exception that left elements open writes nothing: an incomplete document would load
+	/// Writes the document unless finish() did. An exception that left elements open writes nothing: an incomplete
+	/// document would load
 	~XMLOutputArchive() noexcept {
 		if (nodes.size() != 1)
 			return;
 
 		try {
-			const int flags = options.indent ? 0 : rapidxml::print_no_indenting;
-			rapidxml::print(std::ostreambuf_iterator<char>(stream), document, flags);
+			writeDocument();
 		} catch (...) {
 			// A failed write cannot be reported from a destructor
 		}
+	}
+
+	/// Completes the archive: serializes the pending deferments and writes the document, which the destructor
+	/// does otherwise, swallowing its errors. Values after it throw until reset()
+	void finish() {
+		OutputArchive::finish();
+		writeDocument();
+	}
+
+	/// Starts over on stream as if newly constructed on it, keeping the options and the allocated memory. An
+	/// unfinished document is dropped, nothing is written for it
+	void reset(std::ostream& stream) {
+		resetState();
+		this->stream = &stream;
+		createDocument();
 	}
 
 public:
@@ -134,7 +142,7 @@ public:
 
 	/// Opens a child element for the next value
 	void startNode() {
-		Node& parent = nodes.back();
+		Node& parent = currentNode();
 		const char* const name = std::exchange(nextName, nullptr);
 		const auto unnamed = name == nullptr ? detail::unnamed_name(parent.unnamedCount++) : detail::ShortText<16>{};
 		const std::string_view elementName = name == nullptr ? unnamed.view() : std::string_view(name);
@@ -164,6 +172,43 @@ public:
 	}
 
 private:
+	/// Declaration and root element of an empty document
+	void createDocument() {
+		document.clear();
+		nextName = nullptr;
+		nodes.clear();
+
+		Element* declaration = document.allocate_node(rapidxml::node_type::node_declaration);
+		declaration->append_attribute(document.allocate_attribute("version", "1.0"));
+		declaration->append_attribute(document.allocate_attribute("encoding", "utf-8"));
+		document.append_node(declaration);
+
+		Element* root = document.allocate_node(rapidxml::node_type::node_element, VIDE_XML_ROOT_TAG_NAME);
+		document.append_node(root);
+		nodes.push_back({root});
+	}
+
+	/// Nothing left to do once written
+	void writeDocument() {
+		if (nodes.empty())
+			return;
+		if (nodes.size() != 1)
+			detail::throw_exception("XML archives cannot finish inside a value: an element is still open.");
+
+		// Finished even if the write fails: the destructor would only repeat it
+		nodes.clear();
+		const int flags = options.indent ? 0 : rapidxml::print_no_indenting;
+		if (rapidxml::print(std::ostreambuf_iterator<char>(*stream), document, flags).failed())
+			detail::throw_exception("Failed to write the XML document to the output stream.");
+	}
+
+	/// Element of the next value; none once finished
+	Node& currentNode() {
+		if (nodes.empty()) [[unlikely]]
+			detail::throw_exception("XML archive is finished, reset it before the next value.");
+		return nodes.back();
+	}
+
 	/// Null terminated copy in the memory pool of the document, which outlives every node that points to it
 	[[nodiscard]] char* copy(std::string_view text) {
 		char* const result = document.allocate_string(nullptr, text.size() + 1);
@@ -199,7 +244,7 @@ public:
 	template <class As, class Size>
 	VIDE_FORCE_INLINE void process_as(As&, const SizeTag<Size>&) {
 		if (options.size_attributes)
-			nodes.back().element->append_attribute(document.allocate_attribute("size", "dynamic"));
+			currentNode().element->append_attribute(document.allocate_attribute("size", "dynamic"));
 	}
 
 	template <class As, Arithmetic T>
@@ -240,8 +285,8 @@ public:
 
 // -------------------------------------------------------------------------------------------------
 
-/// Loads the data of XMLOutputArchive. Parses all of the stream from its current position up front; the input
-/// size bounds the memory reserved for containers (VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER).
+/// Loads the data of XMLOutputArchive. Parses all of the stream from its current position up front, and again at
+/// reset(); the input size bounds the memory reserved for containers (VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER).
 /// A named load takes the child element of that name from anywhere in its parent, an unnamed one the element
 /// after the previous load, so loading may follow another order than saving:
 ///
@@ -272,22 +317,15 @@ class XMLInputArchive : public InputArchive<XMLInputArchive, TextArchive> {
 	std::vector<Node> nodes;
 
 public:
-	explicit XMLInputArchive(std::istream& stream) :
-		text(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()) {
-		reserveMemoryBudget = text.size() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
-		text.push_back('\0'); // rapidxml reads up to the terminator
+	explicit XMLInputArchive(std::istream& stream) {
+		parse(stream);
+	}
 
-		try {
-			document.parse<parse_flags>(text.data());
-		} catch (const rapidxml::parse_error& error) {
-			const auto offset = error.where<char>() - text.data();
-			throw Exception("XML parse error at offset " + std::to_string(offset) + ": " + error.what() + ".");
-		}
-
-		Element* root = document.first_node(VIDE_XML_ROOT_TAG_NAME);
-		if (root == nullptr)
-			throw Exception("XML root element <" VIDE_XML_ROOT_TAG_NAME "> not found.");
-		nodes.push_back({root, root->first_node()});
+	/// Starts over on stream as if newly constructed on it, reusing the allocated memory: loads from its current
+	/// position. Throws on invalid input, which leaves nothing to load
+	void reset(std::istream& stream) {
+		resetState();
+		parse(stream);
 	}
 
 public:
@@ -307,6 +345,32 @@ public:
 	}
 
 private:
+	/// Parses the rest of stream and enters its root element
+	void parse(std::istream& stream) {
+		document.clear();
+		nextName = nullptr;
+		nodes.clear();
+		// The root until the input proves valid: a failed reset() leaves nothing to load, not a broken document
+		Element* emptyRoot = document.allocate_node(rapidxml::node_type::node_element, VIDE_XML_ROOT_TAG_NAME);
+		nodes.push_back({emptyRoot, nullptr});
+
+		text.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+		reserveMemoryBudget = text.size() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
+		text.push_back('\0'); // rapidxml reads up to the terminator
+
+		try {
+			document.parse<parse_flags>(text.data());
+		} catch (const rapidxml::parse_error& error) {
+			const auto offset = error.where<char>() - text.data();
+			throw Exception("XML parse error at offset " + std::to_string(offset) + ": " + error.what() + ".");
+		}
+
+		Element* root = document.first_node(VIDE_XML_ROOT_TAG_NAME);
+		if (root == nullptr)
+			throw Exception("XML root element <" VIDE_XML_ROOT_TAG_NAME "> not found.");
+		nodes.back() = {root, root->first_node()};
+	}
+
 	/// The next child of the current element, or the child named nextName
 	Element& takeNext() {
 		Node& node = nodes.back();

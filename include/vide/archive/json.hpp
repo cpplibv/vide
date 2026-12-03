@@ -64,17 +64,17 @@ namespace vide::detail { // ----------------------------------------------------
 /// RapidJSON output stream straight into the stream buffer, like the binary archives: no sentry per character,
 /// the state and formatting flags of the stream are bypassed
 class JSONWriteStream {
-	std::streambuf& buffer;
+	std::streambuf* buffer;
 
 public:
 	using Ch = char;
 
 	explicit JSONWriteStream(std::ostream& stream) :
-		buffer(*stream.rdbuf()) {}
+		buffer(stream.rdbuf()) {}
 
 	void Put(char c) {
 		using traits = std::streambuf::traits_type;
-		if (traits::eq_int_type(buffer.sputc(c), traits::eof()))
+		if (traits::eq_int_type(buffer->sputc(c), traits::eof()))
 			throw_exception("Failed to write to the JSON output stream.");
 	}
 
@@ -93,7 +93,7 @@ namespace vide { // ------------------------------------------------------------
 
 /// Saves values as a JSON document. Named values become members of the object of their node, unnamed ones are
 /// named "value0", "value1", ... in it; ar.size_tag() makes the node an array instead. Output is written as it
-/// goes, the root closes on destruction: keep the archive in a scope
+/// goes, the root closes at finish() or on destruction
 class JSONOutputArchive : public OutputArchive<JSONOutputArchive, TextArchive> {
 	using Writer = VIDE_RAPIDJSON_NAMESPACE::PrettyWriter<detail::JSONWriteStream, VIDE_RAPIDJSON_NAMESPACE::UTF8<>,
 			VIDE_RAPIDJSON_NAMESPACE::UTF8<>, VIDE_RAPIDJSON_NAMESPACE::CrtAllocator, VIDE_RAPIDJSON_NAMESPACE::kWriteNanAndInfFlag>;
@@ -136,16 +136,35 @@ public:
 		nodes.emplace_back();
 	}
 
-	/// Closes the root. An exception that left nodes open leaves the output unclosed, so it does not load
+	/// Closes the root unless finish() did. An exception that left nodes open leaves the output unclosed, so it
+	/// does not load
 	~JSONOutputArchive() noexcept {
 		if (nodes.size() != 1)
 			return;
 
 		try {
-			closeNode();
+			closeRoot();
 		} catch (...) {
 			// A failed write cannot be reported from a destructor
 		}
+	}
+
+	/// Completes the archive: serializes the pending deferments and closes the root, which the destructor does
+	/// otherwise, swallowing its errors. Values after it throw until reset()
+	void finish() {
+		OutputArchive::finish();
+		closeRoot();
+	}
+
+	/// Starts over on stream as if newly constructed on it, keeping the options and the allocated memory. An
+	/// unfinished document is dropped as it is, nothing more is written for it
+	void reset(std::ostream& stream) {
+		resetState();
+		output = detail::JSONWriteStream(stream);
+		writer.Reset(output);
+		nextName = nullptr;
+		nodes.clear();
+		nodes.emplace_back();
 	}
 
 public:
@@ -165,10 +184,26 @@ public:
 	}
 
 private:
+	/// Nothing left to do once closed
+	void closeRoot() {
+		if (nodes.empty())
+			return;
+		if (nodes.size() != 1)
+			detail::throw_exception("JSON archives cannot finish inside a value: an object or array is still open.");
+		closeNode();
+	}
+
+	/// Node of the next value; none once finished
+	Node& currentNode() {
+		if (nodes.empty()) [[unlikely]]
+			detail::throw_exception("JSON archive is finished, reset it before the next value.");
+		return nodes.back();
+	}
+
 	/// Opens the current node at its first value and writes the key of the value: the next name or "valueN".
 	/// Array elements are unnamed, a name given to one is dropped
 	void beginValue() {
-		Node& node = nodes.back();
+		Node& node = currentNode();
 		if (!node.opened) {
 			node.opened = true;
 			if (node.array)
@@ -234,7 +269,7 @@ public:
 	// No stored size: the node becomes an array, its length is the size
 	template <class As, class Size>
 	VIDE_FORCE_INLINE void process_as(As&, const SizeTag<Size>&) {
-		Node& node = nodes.back();
+		Node& node = currentNode();
 		if (node.opened && !node.array)
 			detail::throw_exception("JSON archives need ar.size_tag() before any other value of its node.");
 		node.array = true;
@@ -267,8 +302,8 @@ public:
 
 // -------------------------------------------------------------------------------------------------
 
-/// Loads the data of JSONOutputArchive. Parses all of the stream from its current position up front; the input
-/// size bounds the memory reserved for containers (VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER).
+/// Loads the data of JSONOutputArchive. Parses all of the stream from its current position up front, and again at
+/// reset(); the input size bounds the memory reserved for containers (VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER).
 /// A named load takes the member of that name from anywhere in its object, an unnamed one the member after the
 /// previous load, so loading may follow another order than saving:
 ///
@@ -291,6 +326,8 @@ class JSONInputArchive : public InputArchive<JSONInputArchive, TextArchive> {
 		std::size_t next = 0;
 	};
 
+	/// Input of the last parse; a member only to keep its capacity for reset()
+	std::vector<char> text;
 	VIDE_RAPIDJSON_NAMESPACE::Document document;
 	/// Name of the next value, nullptr for an unnamed one
 	const char* nextName = nullptr;
@@ -299,17 +336,14 @@ class JSONInputArchive : public InputArchive<JSONInputArchive, TextArchive> {
 
 public:
 	explicit JSONInputArchive(std::istream& stream) {
-		const std::string text{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
-		reserveMemoryBudget = text.size() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
+		parse(stream);
+	}
 
-		document.Parse<parse_flags>(text.data(), text.size());
-		if (document.HasParseError())
-			throw Exception("JSON parse error at offset " + std::to_string(document.GetErrorOffset()) + ": " +
-					VIDE_RAPIDJSON_NAMESPACE::GetParseError_En(document.GetParseError()));
-		if (!document.IsObject() && !document.IsArray())
-			throw Exception("JSON root is " + kindOf(document) + ", not an object or an array.");
-
-		nodes.push_back({&document});
+	/// Starts over on stream as if newly constructed on it, reusing the allocated memory: loads from its current
+	/// position. Throws on invalid input, which leaves nothing to load
+	void reset(std::istream& stream) {
+		resetState();
+		parse(stream);
 	}
 
 public:
@@ -331,6 +365,30 @@ public:
 	}
 
 private:
+	/// Parses the rest of stream and enters its root
+	void parse(std::istream& stream) {
+		nextName = nullptr;
+		nodes.clear();
+		// The root until the input proves valid: a failed reset() leaves nothing to load, not a broken document
+		static const Value emptyRoot(VIDE_RAPIDJSON_NAMESPACE::kObjectType);
+		nodes.push_back({&emptyRoot});
+
+		text.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+		reserveMemoryBudget = text.size() * VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER;
+
+		// The values of the previous parse live in the pool: dropped before the pool releases them
+		document.SetNull();
+		document.GetAllocator().Clear();
+		document.Parse<parse_flags>(text.data(), text.size());
+		if (document.HasParseError())
+			throw Exception("JSON parse error at offset " + std::to_string(document.GetErrorOffset()) + ": " +
+					VIDE_RAPIDJSON_NAMESPACE::GetParseError_En(document.GetParseError()));
+		if (!document.IsObject() && !document.IsArray())
+			throw Exception("JSON root is " + kindOf(document) + ", not an object or an array.");
+
+		nodes.back().value = &document;
+	}
+
 	[[nodiscard]] static std::string kindOf(const Value& value) {
 		switch (value.GetType()) {
 		case VIDE_RAPIDJSON_NAMESPACE::kNullType: return "null";

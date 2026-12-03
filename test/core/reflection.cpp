@@ -1,9 +1,12 @@
 #include <vide/type/reflection.hpp>
+#include <vide/type/std_optional.hpp>
+#include <vide/type/std_string.hpp>
 #include <vide/type/std_vector.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <optional>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -95,6 +98,16 @@ struct [[=vide::reflect]] ValidatedRange {
 	bool operator==(const ValidatedRange&) const = default;
 };
 
+/// Wrapper validators as annotations
+struct [[=vide::reflect]] ValidatedWrapped {
+	[[=vide::ranged(vide::utf8)]]
+	std::vector<std::string> names = {"a"};
+	[[=vide::indirect(vide::notempty)]]
+	[[=vide::indirect_maxsize(2)]]
+	std::optional<std::vector<int>> values = std::vector{1};
+	bool operator==(const ValidatedWrapped&) const = default;
+};
+
 struct [[=vide::reflect]] DerivedFromSample : StructInternalSerialize {
 	int d = 1;
 	bool operator==(const DerivedFromSample&) const = default;
@@ -173,6 +186,12 @@ TEST_CASE_TEMPLATE("reflection", Ar, VIDE_ALL_ARCHIVES) {
 
 		check_roundtrip<Ar>(ValidatedRange{{7, 8}});
 		CHECK_FALSE(saves<Ar>(ValidatedRange{{}}));
+
+		check_roundtrip<Ar>(ValidatedWrapped{{"b", "\xC3\xA9"}, std::vector{7, 8}});
+		check_roundtrip<Ar>(ValidatedWrapped{{"b"}, std::nullopt});
+		CHECK_FALSE(saves<Ar>(ValidatedWrapped{{"\xFF"}, std::nullopt})); // ranged(utf8)
+		CHECK_FALSE(saves<Ar>(ValidatedWrapped{{"b"}, std::vector<int>{}})); // indirect(notempty)
+		CHECK_FALSE(saves<Ar>(ValidatedWrapped{{"b"}, std::vector{7, 8, 9}})); // indirect_maxsize
 	}
 
 	SUBCASE("bases") {

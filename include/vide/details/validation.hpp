@@ -6,6 +6,7 @@
 #include <ranges>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 
 namespace vide { // ----------------------------------------------------------------------------------------------------
@@ -72,31 +73,27 @@ struct minsize_t {
 	}
 };
 
+// Wrappers hold their validator as a public member: structural types, usable as reflection annotations
+
 template <typename Base>
-struct indirect_t : private Base {
-	template <typename... Args>
-	explicit constexpr indirect_t(Args&&... args) :
-		Base(std::forward<Args>(args)...) {
-	}
+struct indirect_t {
+	[[no_unique_address]] Base validator;
 
 	template <typename T>
 	void operator()(const T& var) const {
 		if (var)
-			Base::operator()(*var);
+			validator(*var);
 	}
 };
 
 template <typename Base>
-struct ranged_t : private Base {
-	template <typename... Args>
-	explicit constexpr ranged_t(Args&&... args) :
-		Base(std::forward<Args>(args)...) {
-	}
+struct ranged_t {
+	[[no_unique_address]] Base validator;
 
 	template <typename T>
 	void operator()(const T& var) const {
 		for (const auto& item : var)
-			Base::operator()(item);
+			validator(item);
 	}
 };
 
@@ -126,7 +123,7 @@ template <typename Base>
 }
 
 [[nodiscard]] constexpr auto indirect_maxsize(std::size_t limit) {
-	return indirect_t<maxsize_t>{limit};
+	return indirect_t<maxsize_t>{maxsize_t{limit}};
 }
 
 } // namespace vide ----------------------------------------------------------------------------------------------------

@@ -787,6 +787,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: `VIDE_DIAGNOSTIC_COLORS=1` colors the type names in compile errors
 - Improve: Exception messages name types without their default template arguments: `std::vector<int>` instead of `std::vector<int, std::allocator<int> >`
 - Fix: `ar.ranged()` is available on output archives
+- Fix: `ranged(v)`, `indirect(v)` and `indirect_maxsize(n)` compile as reflection annotations
 - Add: Saving or loading a polymorphic type throws when another type is registered under the same name
 - Fix: A shared pointer load that threw (unknown polymorphic type name, ...) failed an assertion in debug builds
 - Fix: A polymorphic smart pointer keeps its previous value when loading it throws

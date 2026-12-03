@@ -240,7 +240,7 @@ public:
 	}
 
 	[[nodiscard]] constexpr auto indirect_maxsize(std::size_t limit) {
-		return indirect_t<maxsize_t>{limit};
+		return indirect_t<maxsize_t>{maxsize_t{limit}};
 	}
 
 	template <typename Base>

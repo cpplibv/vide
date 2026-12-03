@@ -373,6 +373,7 @@ vide treats input data as untrusted:
 - Binary `bool` values other than `0` and `1` are rejected
 - Shared pointers are checked against the type they were first loaded as, polymorphic or not
 - Containers with unique keys reject duplicate keys
+- Comparators, key equality and hash function objects can validate keys before insertion
 - A `std::u8string` has to be valid UTF-8 in every archive, checked on both save and load; `std::string` holds any bytes,
   the `utf8` validator opts in to the same check
 - Enums can declare their valid values, checked on both save and load
@@ -419,6 +420,24 @@ ar.nvp("seed", seed, is_odd{});
 ```
 
 `ar.verify(condition, message)` throws in place for one-off checks.
+
+### Key validation
+
+A `validate(key)` member on the comparator of an ordered container, or on the key equality or hash of an unordered
+one, checks every key before saving it and before inserting a loaded one. Map values are not checked.
+
+```cpp
+struct PortLess : std::less<int> {
+	void validate(int port) const {
+		if (port < 1 || port > 65535)
+			throw vide::Exception("Port out of range");
+	}
+};
+
+std::map<int, Service, PortLess> services; // A port 0 in the input throws before it enters the map
+
+static_assert(vide::key_validator<PortLess, int>); // <vide/concept.hpp>: a typo in validate() would skip it silently
+```
 
 ### Enum domains
 
@@ -757,6 +776,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: `std::u8string` is text in JSON and XML instead of an array of numbers, which changes its JSON and XML data
 - Add: Saving or loading a `std::u8string` that is not valid UTF-8 throws, in every archive
 - Add: `utf8` validator for `std::string` and other ranges of single byte characters
+- Add: Key validation: a `validate(key)` member on the comparator, key equality or hash of a set or map checks its keys on save and before inserting them on load; `vide::key_validator` checks that a function object qualifies
 - Breaking: `type/std_queue.hpp` no longer includes `type/functional.hpp`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
 - Add: Sealed hierarchies: `[[=vide::sealed{^^Move, ^^Attack}]]` on a polymorphic class lists the types its pointers may hold, which then serialize without registration, stored by position, through proxy archives too

@@ -15,9 +15,9 @@ struct serializer<std::map<K, T, C, A>> {
 	template <class Archive>
 	VIDE_FORCE_INLINE static void serialize(Archive& ar, std::map<K, T, C, A>& map, std::uint32_t) {
 		if constexpr (Archive::is_output)
-			::vide::implementation_map_save(ar, map);
+			::vide::implementation_map_save(ar, map, map.key_comp());
 		else
-			::vide::implementation_map_load<true>(ar, map);
+			::vide::implementation_map_load<true>(ar, map, map.key_comp());
 	}
 };
 
@@ -26,9 +26,9 @@ struct serializer<std::multimap<K, T, C, A>> {
 	template <class Archive>
 	VIDE_FORCE_INLINE static void serialize(Archive& ar, std::multimap<K, T, C, A>& map, std::uint32_t) {
 		if constexpr (Archive::is_output)
-			::vide::implementation_map_save(ar, map);
+			::vide::implementation_map_save(ar, map, map.key_comp());
 		else
-			::vide::implementation_map_load<false>(ar, map);
+			::vide::implementation_map_load<false>(ar, map, map.key_comp());
 	}
 };
 

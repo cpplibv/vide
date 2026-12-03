@@ -1,16 +1,29 @@
 #include <vide/archive/proxy_archive.hpp>
 #include <vide/type/memory.hpp>
+#include <vide/type/std_flat_map.hpp>
+#include <vide/type/std_flat_set.hpp>
+#include <vide/type/std_map.hpp>
 #include <vide/type/std_optional.hpp>
+#include <vide/type/std_set.hpp>
 #include <vide/type/std_string.hpp>
+#include <vide/type/std_unordered_map.hpp>
+#include <vide/type/std_unordered_set.hpp>
 #include <vide/type/std_vector.hpp>
 #include <vide/vide.hpp>
 
 #include <cstddef>
+#include <flat_map>
+#include <flat_set>
+#include <functional>
 #include <initializer_list>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -67,6 +80,43 @@ struct is_odd {
 			throw vide::Exception("Is-odd validation failed during serialization: object is even.");
 	}
 };
+
+// Key function objects accepting odd keys only
+
+struct OddKeyLess : std::less<int> {
+	void validate(int key) const {
+		is_odd{}(key);
+	}
+};
+
+struct OddKeyEqual : std::equal_to<int> {
+	void validate(int key) const {
+		is_odd{}(key);
+	}
+};
+
+struct OddKeyHash : std::hash<int> {
+	void validate(int key) const {
+		is_odd{}(key);
+	}
+};
+
+static_assert(vide::key_validator<OddKeyLess, int>);
+static_assert(vide::key_validator<OddKeyHash, int>);
+static_assert(!vide::key_validator<std::less<int>, int>);
+static_assert(!vide::key_validator<OddKeyEqual, std::string>);
+
+/// Whether the content of a From, saved unchecked, loads as To
+template <typename Ar, typename To, typename From>
+bool loads_as(const From& value) {
+	const std::string data = save<Ar>(value);
+	try {
+		(void) load<Ar, To>(data);
+		return true;
+	} catch (const vide::Exception&) {
+		return false;
+	}
+}
 
 /// Saving and loading value both pass the validators
 template <typename Ar, typename T>
@@ -290,6 +340,55 @@ TEST_CASE_TEMPLATE("validators", Ar, VIDE_ALL_ARCHIVES) {
 			typename Ar::input ar(is);
 			CHECK_THROWS_AS(ar.verify(false, "Reason"), vide::Exception);
 		}
+	}
+}
+
+TEST_CASE_TEMPLATE("key validation", Ar, VIDE_ALL_ARCHIVES) {
+	SUBCASE("ordered containers validate through key_comp()") {
+		CHECK(accepts<Ar>(std::set<int, OddKeyLess>{1, 3}));
+		CHECK_FALSE(saves<Ar>(std::set<int, OddKeyLess>{1, 2}));
+		CHECK_FALSE(loads_as<Ar, std::set<int, OddKeyLess>>(std::set<int>{1, 2}));
+		CHECK_FALSE(loads_as<Ar, std::multiset<int, OddKeyLess>>(std::multiset<int>{2, 2}));
+		CHECK(accepts<Ar>(std::flat_set<int, OddKeyLess>{1, 3}));
+		CHECK_FALSE(saves<Ar>(std::flat_set<int, OddKeyLess>{2}));
+		CHECK_FALSE(loads_as<Ar, std::flat_set<int, OddKeyLess>>(std::flat_set<int>{2}));
+	}
+
+	SUBCASE("maps validate keys only") {
+		CHECK(accepts<Ar>(std::map<int, int, OddKeyLess>{{1, 2}, {3, 4}}));
+		CHECK_FALSE(saves<Ar>(std::map<int, int, OddKeyLess>{{2, 1}}));
+		CHECK_FALSE(loads_as<Ar, std::map<int, int, OddKeyLess>>(std::map<int, int>{{2, 1}}));
+		CHECK_FALSE(loads_as<Ar, std::multimap<int, int, OddKeyLess>>(std::multimap<int, int>{{1, 1}, {2, 1}}));
+		CHECK(accepts<Ar>(std::flat_map<int, int, OddKeyLess>{{1, 2}}));
+		CHECK_FALSE(saves<Ar>(std::flat_map<int, int, OddKeyLess>{{2, 1}}));
+		CHECK_FALSE(loads_as<Ar, std::flat_map<int, int, OddKeyLess>>(std::flat_map<int, int>{{2, 1}}));
+	}
+
+	SUBCASE("unordered containers validate through key_eq() and hash_function()") {
+		CHECK(accepts<Ar>(std::unordered_set<int, OddKeyHash>{1, 3}));
+		CHECK_FALSE(saves<Ar>(std::unordered_set<int, OddKeyHash>{2}));
+		CHECK_FALSE(loads_as<Ar, std::unordered_set<int, OddKeyHash>>(std::unordered_set<int>{2}));
+		CHECK(accepts<Ar>(std::unordered_multiset<int, std::hash<int>, OddKeyEqual>{1, 1}));
+		CHECK_FALSE(loads_as<Ar, std::unordered_multiset<int, std::hash<int>, OddKeyEqual>>(std::unordered_multiset<int>{2}));
+		CHECK(accepts<Ar>(std::unordered_map<int, int, std::hash<int>, OddKeyEqual>{{1, 2}}));
+		CHECK_FALSE(saves<Ar>(std::unordered_map<int, int, std::hash<int>, OddKeyEqual>{{2, 1}}));
+		CHECK_FALSE(loads_as<Ar, std::unordered_map<int, int, std::hash<int>, OddKeyEqual>>(std::unordered_map<int, int>{{2, 1}}));
+		CHECK_FALSE(loads_as<Ar, std::unordered_multimap<int, int, OddKeyHash>>(std::unordered_multimap<int, int>{{2, 1}}));
+	}
+
+	SUBCASE("a rejected key is never inserted") {
+		std::set<int, OddKeyLess> set;
+		CHECK_THROWS_AS(load_into<Ar>(save<Ar>(std::set<int>{1, 2, 3}), set), vide::Exception);
+		CHECK_EQ(set, std::set<int, OddKeyLess>{1});
+		std::unordered_map<int, int, OddKeyHash> map;
+		CHECK_THROWS_AS(load_into<Ar>(save<Ar>(std::map<int, int>{{1, 1}, {2, 2}}), map), vide::Exception);
+		CHECK_EQ(map, std::unordered_map<int, int, OddKeyHash>{{1, 1}});
+	}
+
+	SUBCASE("archives opting out of enforce_validation skip key validation") {
+		using Unenforced = proxied<Ar, NonValidatingProxy>;
+		CHECK(accepts<Unenforced>(std::set<int, OddKeyLess>{2}));
+		CHECK(accepts<Unenforced>(std::map<int, int, OddKeyLess>{{2, 1}}));
 	}
 }
 

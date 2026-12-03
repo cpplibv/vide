@@ -5,7 +5,7 @@
 20240502 : 10:07
 20240506 : 22:30
 20261128 : 75:15
-20261128 : 16:52
+20261201 : 27:52
 
 
 
@@ -14,15 +14,6 @@
 
 
 
-
-Element validation
-	Container serializer functions must accept another
-			validation function (TYPE ERASED! To not permutate)
-	the element validation solution
-		OR element substitute serializer
-	maybe also collapse the validators chain to a single composition (maybe even add operator && support)
-	container serialization is special
-	| Idea: Compare, KeyEqual, Hash can have validation
 
 
 

@@ -195,6 +195,18 @@ public:
 		return static_cast<ArchiveType&>(*this);
 	}
 
+	using OutputArchiveBase::archive_version;
+
+	/// Writes version as the archive version, archive_version() returns it from then on. Opt-in: an archive
+	/// without one stores nothing. Call it once and first, before any value: the version then covers the whole
+	/// archive, and a loader can read it before deciding what to load. Throws on a second call
+	std::uint32_t archive_version(std::uint32_t version) {
+		expectUndeclaredArchiveVersion();
+		static_cast<ArchiveType&>(*this).nvp(VIDE_ARCHIVE_VERSION_TAG_NAME, version);
+		setArchiveVersion(version);
+		return version;
+	}
+
 	/// Serializes the number of elements of a container, ahead of the elements.
 	/// Throws when size does not fit size_type
 	ArchiveType& size_tag(std::uint64_t size) {
@@ -399,6 +411,20 @@ public:
 		T var;
 		nvp(name, var, validators...);
 		return var;
+	}
+
+	using InputArchiveBase::archive_version;
+
+	/// Loads the archive version written by archive_version(version) of the output archive and returns it,
+	/// archive_version() returns it from then on. current, the version this program writes, is unused: it keeps
+	/// save and load code alike. A version newer than current loads as is, rejecting it is up to the caller.
+	/// Call it once and first, like on save. Throws on a second call
+	std::uint32_t archive_version([[maybe_unused]] std::uint32_t current) {
+		expectUndeclaredArchiveVersion();
+		std::uint32_t version = 0;
+		static_cast<ArchiveType&>(*this).nvp(VIDE_ARCHIVE_VERSION_TAG_NAME, version);
+		setArchiveVersion(version);
+		return version;
 	}
 
 	/// Serializes the number of elements of a container, ahead of the elements.

@@ -175,6 +175,14 @@ public:
 		return size;
 	}
 
+	std::uint32_t archive_version(std::uint32_t version) {
+		return ar.archive_version(version);
+	}
+
+	[[nodiscard]] std::uint32_t archive_version() const noexcept {
+		return ar.archive_version();
+	}
+
 	template <typename T>
 	[[nodiscard]] std::size_t claim_reserve_budget(size_type numElements) requires is_input {
 		return ar.template claim_reserve_budget<T>(numElements);

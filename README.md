@@ -183,6 +183,20 @@ struct Config {
 The version is stored once per type per archive. `serialize_class_version` can also be declared on a
 `vide::serializer<T>` specialization.
 
+A single version for the whole archive is opt-in: declare it once and first, before any value, with the same call on save
+and load. Every serializer reads it with `ar.archive_version()`, nested ones included; it is 0 when the archive
+declared none.
+
+```cpp
+// Save: writes 3. Load: returns the stored version; a newer one than 3 loads as is, rejecting it is up to you
+const std::uint32_t version = ar.archive_version(3);
+ar.nvp("scene", scene);
+
+// In any serializer below
+if (ar.archive_version() < 2)
+	...
+```
+
 ### Archive API
 
 | Call | Meaning |
@@ -196,6 +210,7 @@ The version is stored once per type per archive. `serialize_class_version` can a
 | `ar.defer(value)`, `ar.serializeDeferments()` | Serialize a value later, see [Deferred serialization](#deferred-serialization) |
 | `ar.size_tag(n)`, `ar.size_tag()` | Serialize the size of a container, see [Container serializers](#container-serializers) |
 | `ar.binary_data(data, n)` | Serialize `n` elements as one block of raw memory; binary archives only |
+| `ar.archive_version(n)`, `ar.archive_version()` | Declare the archive version, first thing on the archive; read it anywhere, see [Versioning](#versioning) |
 | `Archive::is_input`, `Archive::is_output` | Direction, for `if constexpr` |
 | `Archive::is_text_archive`, `Archive::is_binary_archive` | Format: named nodes (JSON, XML) or raw bytes without names |
 
@@ -646,6 +661,7 @@ Define these before including vide, or project wide.
 | `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER` | `8` | Reservation budget as a multiple of the input size; beyond it containers grow element wise |
 | `VIDE_XML_ROOT_TAG_NAME` | `"root"` | Root element of XML archives |
 | `VIDE_CLASS_VERSION_TAG_NAME` | `"vide_class_version"` | Name of stored class versions in text archives |
+| `VIDE_ARCHIVE_VERSION_TAG_NAME` | `"vide_archive_version"` | Name of the stored archive version in text archives |
 | `VIDE_FUNCTION_NAME_*` | `serialize`, `save`, ... | Names of the member serialization functions |
 | `VIDE_FORCE_INLINE` | always inline attribute | Applied to the archive plumbing, one stack frame less per value in debug builds; define it empty to turn it off |
 
@@ -721,7 +737,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 
 - Detailed error reports with serialization stack and archive position, also for validation
 - Visitor / foreach algorithms over serializable types
-- Archive-wide and/or scoped versions: `ar.archive_version(...)`, `ar.scope_version(...)`
+- Scoped versions: `ar.scope_version(...)`, a version for a part of the archive
 
 ## Release notes
 
@@ -779,6 +795,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Add: Key validation: a `validate(key)` member on the comparator, key equality or hash of a set or map checks its keys on save and before inserting them on load; `vide::key_validator` checks that a function object qualifies
 - Breaking: `type/std_queue.hpp` no longer includes `type/functional.hpp`
 - Add: `ar.defer(value)` and `ar.binary_data(data, size)`
+- Add: Opt-in archive version: `ar.archive_version(n)` stores one version for the whole archive, `ar.archive_version()` reads it in any serializer
 - Add: Sealed hierarchies: `[[=vide::sealed{^^Move, ^^Attack}]]` on a polymorphic class lists the types its pointers may hold, which then serialize without registration, stored by position, through proxy archives too
 - Add: `VIDE_SEALED_ID_TYPE`, defaults to `std::uint8_t`
 - Improve: A smart pointer to a polymorphic or sealed type names the missing `vide/type/polymorphic.hpp` or `vide/type/sealed.hpp` in its compile error

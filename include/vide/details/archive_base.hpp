@@ -14,6 +14,7 @@
 
 #include <vide/details/polymorphic_helper.hpp>
 #include <vide/details/stored_smart_ptr.hpp>
+#include <vide/details/throw.hpp>
 #include <vide/details/util.hpp>
 #include <vide/details/validation.hpp>
 #include <vide/details/vide_types.hpp>
@@ -59,6 +60,9 @@ class ArchiveBase : public ValidatorProviders {
 
 	std::vector<std::function<void()>> deferments;
 
+	/// 0 until the archive declares one
+	std::uint32_t archiveVersion = 0;
+
 public:
 	ArchiveBase() = default;
 	ArchiveBase(ArchiveBase&&) noexcept = default;
@@ -84,12 +88,28 @@ public:
 		(void) name;
 	}
 
+	/// Version declared by archive_version(version), 0 for an archive without one
+	[[nodiscard]] std::uint32_t archive_version() const noexcept {
+		return archiveVersion;
+	}
+
 protected:
 	/// True on the first registration of id since the last reset()
 	// Template and VIDE_NOINLINE only to improve compile time
 	template <class = void>
 	VIDE_NOINLINE bool registerVirtualBaseClass(const base_class_id& id) {
 		return serializedVirtualBaseClasses.insert(id).second;
+	}
+
+	/// Throws once a non-zero archive version is declared: an archive has one. A declared 0 passes, it looks
+	/// the same as none
+	void expectUndeclaredArchiveVersion() const {
+		if (archiveVersion != 0)
+			throw_exception("Archive version declared twice; an archive has one.");
+	}
+
+	void setArchiveVersion(std::uint32_t version) noexcept {
+		archiveVersion = version;
 	}
 
 	// Template and VIDE_NOINLINE only to improve compile time
@@ -103,6 +123,7 @@ protected:
 	void reset() {
 		serializedVirtualBaseClasses.clear();
 		deferments.clear();
+		archiveVersion = 0;
 	}
 };
 

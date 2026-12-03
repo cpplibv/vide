@@ -77,6 +77,11 @@
 #define VIDE_CLASS_VERSION_TAG_NAME "vide_class_version"
 #endif // VIDE_CLASS_VERSION_TAG_NAME
 
+#ifndef VIDE_ARCHIVE_VERSION_TAG_NAME
+/// Name of the stored archive version in text archives
+#define VIDE_ARCHIVE_VERSION_TAG_NAME "vide_archive_version"
+#endif // VIDE_ARCHIVE_VERSION_TAG_NAME
+
 // =================================================================================================
 // Names of the member serialization functions. vide code spells them through these macros, user code by the
 // names themselves

@@ -17,24 +17,15 @@
 
 
 
-vide: Element validation
-vide: On exception include the "stack trace" of archive and serialization stack
-vide: archive.version, a single version number for the whole archive
-		Archive-wide and/or scoped versions: `ar.archive_version(...)`, `ar.scope_version(...)`
 
+
+
+vide: On exception include the "stack trace" of archive and serialization stack
+vide: archive.enable_trace(): detailed exception (try-catch and append debug info in every serializer), as this might be heavy it might need to be a compile time flag not runtime
 
 vide: polymorphic with proxy archives?
 	\ only if proxy opt-ins for it
 vide: ar.peek<T>() (load without progressing the input it (binary)/array index (text))
 vide: archive.eof() or some API to check if the whole of the buffer was consumed
 
-vide: Archive.reset() (close archive, and clear every state in the archive, but keep allocated memory, make it reusable)
-vide: Archive.finish() or .flush() similar to reset()
-vide: archive.enable_trace(): detailed exception (try-catch and append debug info in every serializer), as this might be heavy it might need to be a compile time flag not runtime
-
 vide: visiting_archive
-vide: force inlines
-
-vide: std::vector<std::byte> should be base64 serialized in JSON/XML
-	(any std::ranges::contiguous_range of std::byte)
-

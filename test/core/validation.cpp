@@ -135,7 +135,7 @@ struct DependentNameValidated {
 		ar.nvp("pointer", pointer, ar.notnull);
 		ar.nvp("values", values, ar.notnullrange, ar.notempty, ar.minsize(1), ar.maxsize(2));
 		ar.nvp("optional", optional, ar.indirect(ar.notempty), ar.indirect_maxsize(1));
-		ar.nvp("nested", nested, ar.ranged(ar.maxsize(2)));
+		ar.nvp("nested", nested, ar.each(ar.maxsize(2)));
 		ar.nvp("name", name, ar.utf8);
 	}
 };
@@ -154,6 +154,12 @@ TEST_CASE_TEMPLATE("validators", Ar, VIDE_ALL_ARCHIVES) {
 		CHECK(rejects<Ar>(std::vector<std::shared_ptr<int>>{nullptr}, vide::notnull));
 		CHECK(accepts<Ar>(std::vector<int>{1, 2, 3}, vide::notnull));
 		CHECK(rejects<Ar>(std::vector<int>{1, 0, 3}, vide::notnull));
+	}
+
+	SUBCASE("notnull on a range that converts to bool checks the range") {
+		CHECK(accepts<Ar>(std::optional<int>(0), vide::notnull));
+		CHECK(rejects<Ar>(std::optional<int>(), vide::notnull));
+		CHECK(rejects<Ar>(std::optional<int>(0), vide::notnullrange));
 	}
 
 	SUBCASE("notnullrange") {
@@ -188,8 +194,8 @@ TEST_CASE_TEMPLATE("validators", Ar, VIDE_ALL_ARCHIVES) {
 		CHECK(rejects<Ar>(std::string("ab\xC0\x80"), vide::utf8));
 		CHECK(accepts<Ar>(std::vector<unsigned char>{0xC3, 0xA9}, vide::utf8));
 		CHECK(rejects<Ar>(std::vector<unsigned char>{0xC3}, vide::utf8));
-		CHECK(accepts<Ar>(std::vector<std::string>{"a", "\xC3\xA9"}, vide::ranged(vide::utf8)));
-		CHECK(rejects<Ar>(std::vector<std::string>{"a", "\xFF"}, vide::ranged(vide::utf8)));
+		CHECK(accepts<Ar>(std::vector<std::string>{"a", "\xC3\xA9"}, vide::each(vide::utf8)));
+		CHECK(rejects<Ar>(std::vector<std::string>{"a", "\xFF"}, vide::each(vide::utf8)));
 	}
 
 	SUBCASE("utf8 names the ill-formed byte") {
@@ -224,15 +230,15 @@ TEST_CASE_TEMPLATE("validators", Ar, VIDE_ALL_ARCHIVES) {
 		CHECK(rejects<Ar>(std::optional<std::vector<int>>{std::in_place, std::initializer_list<int>{0, 1, 2}}, vide::indirect(vide::maxsize(2))));
 	}
 
-	SUBCASE("ranged") {
-		CHECK(accepts<Ar>(std::vector<std::vector<int>>{}, vide::ranged(vide::maxsize(2))));
-		CHECK(accepts<Ar>(std::vector<std::vector<int>>{std::vector<int>{0}}, vide::ranged(vide::maxsize(2))));
-		CHECK(accepts<Ar>(std::vector<std::vector<int>>{std::vector<int>{0}, std::vector<int>{1}, std::vector<int>{2}}, vide::ranged(vide::maxsize(2))));
-		CHECK(accepts<Ar>(std::vector<std::vector<int>>{std::vector<int>{0, 1}, std::vector<int>{0, 1}}, vide::ranged(vide::maxsize(2))));
-		CHECK(accepts<Ar>(std::vector<std::vector<int>>{std::vector<int>{1, 1}, std::vector<int>{1, 1}}, vide::ranged(vide::notnull)));
-		CHECK(rejects<Ar>(std::vector<std::vector<int>>{std::vector<int>{0, 1, 2}}, vide::ranged(vide::maxsize(2))));
-		CHECK(rejects<Ar>(std::vector<std::vector<int>>{std::vector<int>{1, 0}}, vide::ranged(vide::notnull)));
-		CHECK(rejects<Ar>(std::vector<std::vector<int>>{std::vector<int>{1, 1}, std::vector<int>{0, 1}}, vide::ranged(vide::notnull)));
+	SUBCASE("each") {
+		CHECK(accepts<Ar>(std::vector<std::vector<int>>{}, vide::each(vide::maxsize(2))));
+		CHECK(accepts<Ar>(std::vector<std::vector<int>>{std::vector<int>{0}}, vide::each(vide::maxsize(2))));
+		CHECK(accepts<Ar>(std::vector<std::vector<int>>{std::vector<int>{0}, std::vector<int>{1}, std::vector<int>{2}}, vide::each(vide::maxsize(2))));
+		CHECK(accepts<Ar>(std::vector<std::vector<int>>{std::vector<int>{0, 1}, std::vector<int>{0, 1}}, vide::each(vide::maxsize(2))));
+		CHECK(accepts<Ar>(std::vector<std::vector<int>>{std::vector<int>{1, 1}, std::vector<int>{1, 1}}, vide::each(vide::notnull)));
+		CHECK(rejects<Ar>(std::vector<std::vector<int>>{std::vector<int>{0, 1, 2}}, vide::each(vide::maxsize(2))));
+		CHECK(rejects<Ar>(std::vector<std::vector<int>>{std::vector<int>{1, 0}}, vide::each(vide::notnull)));
+		CHECK(rejects<Ar>(std::vector<std::vector<int>>{std::vector<int>{1, 1}, std::vector<int>{0, 1}}, vide::each(vide::notnull)));
 	}
 
 	SUBCASE("archive dependent names") {

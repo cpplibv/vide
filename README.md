@@ -385,7 +385,7 @@ vide treats input data as untrusted:
 template <class Archive> void serialize(Archive& ar) {
 	ar.nvp("owner", owner, ar.notnull);
 	ar.nvp("tags", tags, ar.notempty, ar.maxsize(16));
-	ar.nvp("children", children, ar.ranged(ar.notnull));
+	ar.nvp("children", children, ar.each(ar.notnull));
 	ar.nvp("cache", cache, ar.indirect_maxsize(1024));
 	ar.nvp("name", name, ar.utf8);
 }
@@ -394,12 +394,12 @@ template <class Archive> void serialize(Archive& ar) {
 | Validator | Passes when |
 |---|---|
 | `notnull` | `var` converts to `true`; for a range, every element does |
-| `notnullrange` | The range itself converts to `true` |
+| `notnullrange` | Every element converts to `true`, also for a range that converts to `bool` itself |
 | `notempty` | `!var.empty()` |
 | `maxsize(n)`, `minsize(n)` | `var.size() <= n`, `var.size() >= n` |
 | `indirect(v)` | `!var \|\| v(*var)` |
 | `indirect_maxsize(n)` | `!var \|\| var->size() <= n` |
-| `ranged(v)` | `v(item)` for every item |
+| `each(v)` | `v(item)` for every item |
 | `utf8` | `var` is valid UTF-8; for contiguous ranges of single byte characters: `std::string`, `std::vector<char>`, ... |
 
 Validators are available on every archive (`ar.notnull`) and in the `vide` namespace (`vide::notnull`).
@@ -694,6 +694,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
   `serialize_max_value` and `serialize_unbounded` (`[[=vide::unbounded]]` on the enum); the
   `serialize_enum_*` free functions become `vide::enum_domain_of<E>` specializations.
   `VIDE_STRICT_ENUM_VALUE_SET` becomes `VIDE_STRICT_ENUM_DOMAIN`
+- The `ranged(v)` validator becomes `each(v)`
 - Enums without a domain accept their enumerators only; annotate bit flag enums with `[[=vide::unbounded]]`, or
   define `VIDE_RELAXED_ENUM_DOMAIN=1` to accept every value as before
 
@@ -714,6 +715,7 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Breaking: The type headers move from `vide/types/` to `vide/type/`
 - Breaking: `vide.hpp` and the archive headers no longer include `type/polymorphic.hpp`
 - Breaking: Map serialization covers the std and boost map types only, not every type with a `mapped_type`
+- Breaking: The `ranged(v)` validator is renamed to `each(v)`
 - Breaking: Text archives provide public `setNextName`, `startNode` and `finishNode`; `nvp()` names values through `setNextName`
 - Breaking: In text archives the name of a deferred value or of an already serialized virtual base no longer lands on the next unnamed value
 - Breaking: Remove the `THREAD_SAFE` option
@@ -786,8 +788,9 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 - Improve: Compile errors name the types involved for clashing member serializers, clashing or (strict mode) missing enum domains, raw pointers and smart pointers over `VIDE_SMART_PTR_MAX_SIZE`
 - Add: `VIDE_DIAGNOSTIC_COLORS=1` colors the type names in compile errors
 - Improve: Exception messages name types without their default template arguments: `std::vector<int>` instead of `std::vector<int, std::allocator<int> >`
-- Fix: `ar.ranged()` is available on output archives
-- Fix: `ranged(v)`, `indirect(v)` and `indirect_maxsize(n)` compile as reflection annotations
+- Fix: `ar.each()` is available on output archives
+- Fix: `each(v)`, `indirect(v)` and `indirect_maxsize(n)` compile as reflection annotations
+- Fix: `notnull` on a `std::optional` checks the optional, not its value
 - Add: Saving or loading a polymorphic type throws when another type is registered under the same name
 - Fix: A shared pointer load that threw (unknown polymorphic type name, ...) failed an assertion in debug builds
 - Fix: A polymorphic smart pointer keeps its previous value when loading it throws

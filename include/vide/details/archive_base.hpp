@@ -53,7 +53,7 @@ struct base_class_id_hash {
 // one copy of its code per TU, not one per ArchiveType
 
 /// Bookkeeping and validator providers shared by both directions
-class ArchiveBase {
+class ArchiveBase : public ValidatorProviders {
 	/// Virtual bases already serialized; each is serialized once
 	std::unordered_set<base_class_id, base_class_id_hash> serializedVirtualBaseClasses;
 
@@ -68,33 +68,6 @@ public:
 public:
 	// Dependent name providers:
 	using Exception = vide::Exception;
-
-	[[no_unique_address]] notnull_t notnull;
-	[[no_unique_address]] notnullrange_t notnullrange;
-	[[no_unique_address]] notempty_t notempty;
-	[[no_unique_address]] utf8_t utf8;
-
-	[[nodiscard]] constexpr maxsize_t maxsize(std::size_t limit) {
-		return maxsize_t{limit};
-	}
-
-	[[nodiscard]] constexpr minsize_t minsize(std::size_t limit) {
-		return minsize_t{limit};
-	}
-
-	template <typename Base>
-	[[nodiscard]] constexpr auto indirect(Base&& baseValidator) {
-		return indirect_t<std::remove_cvref_t<Base>>{std::forward<Base>(baseValidator)};
-	}
-
-	[[nodiscard]] constexpr auto indirect_maxsize(std::size_t limit) {
-		return indirect_t<maxsize_t>{maxsize_t{limit}};
-	}
-
-	template <typename Base>
-	[[nodiscard]] constexpr auto ranged(Base&& baseValidator) {
-		return ranged_t<std::remove_cvref_t<Base>>{std::forward<Base>(baseValidator)};
-	}
 
 public:
 	/// Serializes every value deferred with defer() so far, including the ones deferred meanwhile

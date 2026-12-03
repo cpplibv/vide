@@ -3,6 +3,7 @@
 #include <vide/details/throw.hpp>
 #include <vide/details/utf8.hpp>
 
+#include <cstddef>
 #include <ranges>
 #include <string_view>
 #include <type_traits>
@@ -14,7 +15,8 @@ namespace vide { // ------------------------------------------------------------
 struct notnull_t {
 	template <typename T>
 	void operator()(const T& var) const {
-		if constexpr (std::ranges::range<T> && !std::is_convertible_v<T, bool>) {
+		// Explicit conversions count: std::optional is a range too, yet checks itself
+		if constexpr (std::ranges::range<T> && !std::is_constructible_v<bool, const T&>) {
 			for (const auto& item : var)
 				if (!item)
 					detail::throw_exception("Non-null validation failed during serialization: ranges element is null.");
@@ -87,7 +89,7 @@ struct indirect_t {
 };
 
 template <typename Base>
-struct ranged_t {
+struct each_t {
 	[[no_unique_address]] Base validator;
 
 	template <typename T>
@@ -118,12 +120,44 @@ template <typename Base>
 }
 
 template <typename Base>
-[[nodiscard]] constexpr auto ranged(Base&& baseValidator) {
-	return ranged_t<std::remove_cvref_t<Base>>{std::forward<Base>(baseValidator)};
+[[nodiscard]] constexpr auto each(Base&& baseValidator) {
+	return each_t<std::remove_cvref_t<Base>>{std::forward<Base>(baseValidator)};
 }
 
 [[nodiscard]] constexpr auto indirect_maxsize(std::size_t limit) {
 	return indirect_t<maxsize_t>{maxsize_t{limit}};
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The validators as dependent names of every archive and proxy: ar.notnull, ar.maxsize(16), ...
+struct ValidatorProviders {
+	[[no_unique_address]] notnull_t notnull;
+	[[no_unique_address]] notnullrange_t notnullrange;
+	[[no_unique_address]] notempty_t notempty;
+	[[no_unique_address]] utf8_t utf8;
+
+	[[nodiscard]] static constexpr maxsize_t maxsize(std::size_t limit) {
+		return vide::maxsize(limit);
+	}
+
+	[[nodiscard]] static constexpr minsize_t minsize(std::size_t limit) {
+		return vide::minsize(limit);
+	}
+
+	template <typename Base>
+	[[nodiscard]] static constexpr auto indirect(Base&& baseValidator) {
+		return vide::indirect(std::forward<Base>(baseValidator));
+	}
+
+	[[nodiscard]] static constexpr auto indirect_maxsize(std::size_t limit) {
+		return vide::indirect_maxsize(limit);
+	}
+
+	template <typename Base>
+	[[nodiscard]] static constexpr auto each(Base&& baseValidator) {
+		return vide::each(std::forward<Base>(baseValidator));
+	}
+};
 
 } // namespace vide ----------------------------------------------------------------------------------------------------

@@ -100,7 +100,7 @@ struct [[=vide::reflect]] ValidatedRange {
 
 /// Wrapper validators as annotations
 struct [[=vide::reflect]] ValidatedWrapped {
-	[[=vide::ranged(vide::utf8)]]
+	[[=vide::each(vide::utf8)]]
 	std::vector<std::string> names = {"a"};
 	[[=vide::indirect(vide::notempty)]]
 	[[=vide::indirect_maxsize(2)]]
@@ -189,7 +189,7 @@ TEST_CASE_TEMPLATE("reflection", Ar, VIDE_ALL_ARCHIVES) {
 
 		check_roundtrip<Ar>(ValidatedWrapped{{"b", "\xC3\xA9"}, std::vector{7, 8}});
 		check_roundtrip<Ar>(ValidatedWrapped{{"b"}, std::nullopt});
-		CHECK_FALSE(saves<Ar>(ValidatedWrapped{{"\xFF"}, std::nullopt})); // ranged(utf8)
+		CHECK_FALSE(saves<Ar>(ValidatedWrapped{{"\xFF"}, std::nullopt})); // each(utf8)
 		CHECK_FALSE(saves<Ar>(ValidatedWrapped{{"b"}, std::vector<int>{}})); // indirect(notempty)
 		CHECK_FALSE(saves<Ar>(ValidatedWrapped{{"b"}, std::vector{7, 8, 9}})); // indirect_maxsize
 	}

@@ -3,34 +3,33 @@
 
 \tableofcontents
 
-Code level documentation of vide, generated from its headers. Usage, examples, the migration guide and the
-change log are in the <a href="https://github.com/cpplibv/vide#readme">README</a>.
+Generated from the headers. Usage, examples, the migration guide and the change log are in the
+<a href="https://github.com/cpplibv/vide#readme">README</a>.
 
 \section entry_points Entry points
 
-- vide::serializer - the only serialization entry point; specialize it for types you cannot modify
-- vide/archive/ - the archives: binary, portable binary, JSON, XML and the proxy archive base
-- vide/type/ - serializers of the standard library, boost flat containers, smart pointers, polymorphism, enums
-  and reflection
-- vide/macros.hpp - user overridable configuration
+- vide::serializer - the serialization entry point; specialize it for types you cannot modify
+- vide/archive/ - binary, portable binary, JSON, XML and the proxy archive base
+- vide/type/ - serializers of std, boost, smart pointer, polymorphic, sealed and reflected types
+- vide/macros.hpp - configuration
 
 \section browse Browse
 
-- <a href="topics.html">Topics</a> group parts of the code by functionality
-- <a href="annotated.html">Classes</a> and <a href="files.html">Files</a> list everything; code in the
-  vide::detail namespace and under vide/details/ is internal
-- <a href="coverage/index.html">Coverage</a> of the unit tests, on the published site only
+- <a href="topics.html">Topics</a> group the code by functionality
+- <a href="annotated.html">Classes</a> and <a href="files.html">Files</a> list everything; vide::detail and
+  vide/details/ are internal
+- <a href="coverage/index.html">Coverage</a> of the tests, on the published site only
 */
 
-  /*! \defgroup Access Access Control
-      Gives vide access to private serialization functions and constructors */
+/*! \defgroup Access Access control
+	Gives vide access to private serialization functions and constructors */
 
-  /*! \defgroup Utility Utility Functionality
-      Exceptions, configuration macros and other utilities */
+/*! \defgroup Utility Utilities
+	Exceptions, configuration macros and other utilities */
 
-  /*! \defgroup TypeSupport Support for Serializing Various Types
-      Serializers shipped with vide: most of the standard library and a few others */
+/*! \defgroup TypeSupport Type support
+	Serializers shipped with vide */
 
-  /*! \defgroup STLSupport Standard Library Support
-      Serializers for types of the C++ standard library
-      \ingroup TypeSupport */
+/*! \defgroup STLSupport Standard library support
+	Serializers of standard library types
+	\ingroup TypeSupport */

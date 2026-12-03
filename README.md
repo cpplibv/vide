@@ -2,14 +2,14 @@
 
 **A header-only C++26 serialization library.**
 
-Turn arbitrary C++ types into JSON, XML, compact binary or portable binary and back again.
-Fast, hardened against malicious input, easy to extend and free of external dependencies.
+Turns C++ types into JSON, XML, binary or portable binary and back. Hardened against malicious input, no external
+dependencies.
 
 ![C++26](https://img.shields.io/badge/C%2B%2B-26-blue)
 ![header-only](https://img.shields.io/badge/header--only-yes-brightgreen)
 ![version](https://img.shields.io/badge/version-4.0.0--experimental-orange)
 ![license](https://img.shields.io/badge/license-BSD--3--Clause-lightgrey)
-[![CI](https://github.com/cpplibv/vide/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/cpplibv/vide/actions/workflows/ci.yml)
+[![CI](https://github.com/cpplibv/vide/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cpplibv/vide/actions/workflows/ci.yml)
 [![API reference](https://img.shields.io/badge/docs-doxygen-blue)](https://cpplibv.github.io/vide/)
 [![coverage](https://img.shields.io/badge/coverage-report-blue)](https://cpplibv.github.io/vide/coverage/)
 
@@ -20,21 +20,19 @@ Fast, hardened against malicious input, easy to extend and free of external depe
 
 ## Features
 
-- **Header-only, no dependencies** - RapidJSON and RapidXML are bundled
-- **Four archive formats** - JSON, XML, binary and endian aware portable binary
-- **Standard library coverage** - containers, smart pointers, `optional`, `variant`, `chrono` and more, plus boost flat containers
-- **Secure by design** - bounded allocations, read size checks, enum domains, smart pointer type checks
+- **Four archive formats** - JSON, XML, binary and portable binary; RapidJSON and RapidXML are bundled
+- **Standard library** - containers, smart pointers, `optional`, `variant`, `chrono` and more, plus boost flat containers
+- **Untrusted input** - bounded allocations, read size checks, enum domains, smart pointer type checks
 - **Validators** - `ar.nvp("items", items, ar.notempty, ar.maxsize(64))`
-- **Proxy archives** - intercept, rewrite or annotate values anywhere in the serialization tree
-- **Reflection** - serialize aggregates without boilerplate using C++26 static reflection
-- **Versioning** - per class versions, with helpers to skip or convert data written by older versions
-- **Polymorphism** - smart pointers to polymorphic bases, also across shared libraries, or registry free through sealed hierarchies
-- **Tested** - near 100% line coverage of the library by the unit tests, every archive for every feature ([report](https://cpplibv.github.io/vide/coverage/))
+- **Proxy archives** - intercept or rewrite values anywhere in the serialization tree
+- **Reflection** - serialize aggregates without boilerplate
+- **Versioning** - per class or per archive, with helpers to skip or convert old data
+- **Polymorphism** - registered types, also across shared libraries, or registry free sealed hierarchies
 
 ## Requirements
 
-- A C++26 compiler with static reflection (GCC 16+ with `-freflection`; the CMake target adds the flag)
-- CMake 3.24+ (only for the CMake integration)
+- GCC 16+ with `-freflection` (the CMake target adds the flag)
+- CMake 3.24+, for the CMake integration only
 
 ## Getting started
 
@@ -86,8 +84,7 @@ vide::JSONInputArchive ar(stream);
 ar.nvp("monster", monster);
 ```
 
-Swap in `BinaryOutputArchive` / `BinaryInputArchive` from `vide/archive/binary.hpp` for compact binary
-output; the serializers stay the same.
+Other archives take the same serializers: `BinaryOutputArchive` from `vide/archive/binary.hpp`, ...
 
 ### Adding vide to a project
 
@@ -104,7 +101,7 @@ find_package(vide 4 REQUIRED)
 target_link_libraries(my_app PRIVATE vide::vide)
 ```
 
-Being header-only, copying `include/vide` into a project works too; compile with `-freflection`.
+Without CMake, add `include/` to the include path and compile with `-freflection`.
 
 ## Writing serializers
 
@@ -140,7 +137,7 @@ struct Inventory {
 };
 ```
 
-Private serializers work too, with `friend class vide::access;`.
+Private serializers need `friend class vide::access;`.
 
 ### Types you cannot modify
 
@@ -180,16 +177,14 @@ struct Config {
 };
 ```
 
-The version is stored once per type per archive. `serialize_class_version` can also be declared on a
-`vide::serializer<T>` specialization.
+The version is stored once per type per archive. A `vide::serializer<T>` specialization can declare
+`serialize_class_version` too.
 
-A single version for the whole archive is opt-in: declare it once and first, before any value, with the same call on save
-and load. Every serializer reads it with `ar.archive_version()`, nested ones included; it is 0 when the archive
-declared none.
+An archive wide version is opt-in: `ar.archive_version(n)` as the first call, on save and load alike, then
+`ar.archive_version()` in any serializer; 0 when the archive has none.
 
 ```cpp
-// Save: writes 3. Load: returns the stored version; a newer one than 3 loads as is, rejecting it is up to you
-const std::uint32_t version = ar.archive_version(3);
+const std::uint32_t version = ar.archive_version(3); // Load: the stored version, rejecting a newer one is up to you
 ar.nvp("scene", scene);
 
 // In any serializer below
@@ -210,10 +205,10 @@ if (ar.archive_version() < 2)
 | `ar.defer(value)`, `ar.serializeDeferments()` | Serialize a value later, see [Deferred serialization](#deferred-serialization) |
 | `ar.size_tag(n)`, `ar.size_tag()` | Serialize the size of a container, see [Container serializers](#container-serializers) |
 | `ar.binary_data(data, n)` | Serialize `n` elements as one block of raw memory; binary archives only |
-| `ar.archive_version(n)`, `ar.archive_version()` | Declare the archive version, first thing on the archive; read it anywhere, see [Versioning](#versioning) |
-| `ar.finish()`, `ar.reset(stream)` | Complete the archive; start over on a stream, see [Archives](#archives) |
+| `ar.archive_version(n)`, `ar.archive_version()` | Declare and read the archive version, see [Versioning](#versioning) |
+| `ar.finish()`, `ar.reset(stream)` | Complete the archive, start over, see [Archives](#archives) |
 | `Archive::is_input`, `Archive::is_output` | Direction, for `if constexpr` |
-| `Archive::is_text_archive`, `Archive::is_binary_archive` | Format: named nodes (JSON, XML) or raw bytes without names |
+| `Archive::is_text_archive`, `Archive::is_binary_archive` | Named nodes (JSON, XML) or raw bytes |
 
 ### Container serializers
 
@@ -237,13 +232,10 @@ struct vide::serializer<Ring<T>> {
 };
 ```
 
-- `ar.size_tag(n)` comes before the elements. Binary archives store it; JSON and XML store none and count the
-  children of the node on load, so hand edited data stays loadable. A size beyond `VIDE_SIZE_TYPE` throws
-- The loaded size comes from the input, so it is not trusted: `ar.template claim_reserve_budget<T>(size)` is how
-  many elements to reserve up front. It draws on one budget per archive, `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER`
-  times the input size, and spends what it returns, so claim only right before a reserve; past it the container
-  grows one loaded element at a time
-- Contiguous plain values can skip the per element calls on binary archives:
+- `ar.size_tag(n)` comes before the elements. Text archives store no size, they count the children of the node
+- A loaded size comes from the input: reserve what `claim_reserve_budget<T>(size)` returns, right before the
+  reserve, as it spends the budget. Each archive has one, `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER` times the input size
+- Contiguous plain values can go in one block on binary archives:
 
 ```cpp
 if constexpr (Archive::template supports_binary<T>) {
@@ -253,13 +245,11 @@ if constexpr (Archive::template supports_binary<T>) {
 }
 ```
 
-`supports_binary<T>` holds on binary archives for arithmetic types except `bool` (a loaded `bool` is checked
-to be `0` or `1`) and for enums with no domain or an unbounded one. Portable binary swaps the bytes of each
-element as needed.
+`supports_binary<T>` holds for arithmetic types except `bool`, and for enums with no domain or an unbounded one.
 
 ### Deferred serialization
 
-Every pointer in a chain adds a level of recursion, so a long linked structure can overflow the stack.
+Each pointer in a chain adds a level of recursion, so a long linked structure can overflow the stack.
 `ar.defer(value)` postpones a value to the next `ar.serializeDeferments()`:
 
 ```cpp
@@ -267,7 +257,7 @@ struct Node {
 	std::vector<std::shared_ptr<Node>> edges;
 
 	template <class Archive> void serialize(Archive& ar) {
-		ar.defer(edges); // Not from inside this node: from serializeDeferments(), one node at a time
+		ar.defer(edges); // Serialized by serializeDeferments(), one node at a time
 	}
 };
 
@@ -275,24 +265,22 @@ ar.nvp("nodes", nodes);
 ar.serializeDeferments();
 ```
 
-Deferred values are stored without a name, in the order they were deferred; save and load have to call
-`serializeDeferments()` at the same point. `ar.finish()` serializes the ones still pending.
+Save and load have to call `serializeDeferments()` at the same point. `ar.finish()` serializes the ones still pending.
 
 ## Archives
 
 | Header | Archives | |
 |---|---|---|
-| `vide/archive/json.hpp` | `JSONOutputArchive`, `JSONInputArchive` | Human readable (RapidJSON) |
-| `vide/archive/xml.hpp` | `XMLOutputArchive`, `XMLInputArchive` | Human readable (RapidXML) |
-| `vide/archive/binary.hpp` | `BinaryOutputArchive`, `BinaryInputArchive` | Fastest and most compact; same endianness only |
-| `vide/archive/portable_binary.hpp` | `PortableBinaryOutputArchive`, `PortableBinaryInputArchive` | Binary, big endian on every machine |
+| `vide/archive/json.hpp` | `JSONOutputArchive`, `JSONInputArchive` | |
+| `vide/archive/xml.hpp` | `XMLOutputArchive`, `XMLInputArchive` | |
+| `vide/archive/binary.hpp` | `BinaryOutputArchive`, `BinaryInputArchive` | Fastest, most compact; same endianness only |
+| `vide/archive/portable_binary.hpp` | `PortableBinaryOutputArchive`, `PortableBinaryInputArchive` | Big endian on every machine |
 | `vide/archive/proxy_archive.hpp` | `ProxyArchive<CRTP, Ar>` | Base for [proxy archives](#proxy-archives) |
 | `vide/archive/fwd.hpp` | All of the above | Forward declarations only |
 
-`ar.finish()` completes an archive: it serializes the pending deferred values and ends the document, JSON closes
-its root and XML writes the document it built in memory. Without it the destructor does that, but has to swallow
-write errors. Text archives reject values after it until `ar.reset(stream)`, which starts over as if the archive
-were newly constructed on `stream`, the same one or another, keeping its options and the memory it allocated:
+`ar.finish()` serializes the pending deferred values and closes the document. The destructor does the same, but
+has to swallow errors. `ar.reset(stream)` starts over on a stream, keeping the options and the allocated memory;
+it also recovers an archive after an exception:
 
 ```cpp
 std::ostringstream os;
@@ -306,26 +294,19 @@ for (const Message& message : messages) {
 }
 ```
 
-An unfinished document is dropped by `ar.reset(stream)` as it is, so it also recovers an archive after an
-exception. An input archive loads from the current position of the stream.
+Input archives load from the current position of the stream.
 
 ### Text archives
 
-- Every value is a node: named after `ar.nvp()`, `value0`, `value1`, ... in its parent when unnamed. A minimal
-  type is a bare value, a container (`ar.size_tag()`) a JSON array or an XML element with `size="dynamic"`
-- Loading looks named values up in their node, so they may load in another order than they were saved or be
-  skipped; an unnamed load takes the value after the previous one. Containers load as many elements as their
-  node has children
-- Floating point values are written in the shortest form that loads back exactly, `long double` included (a
-  string in JSON). Numbers are formatted and parsed independently of the locale
-- `char` and `char8_t` strings are text; other character types are numbers, so `std::wstring` and `std::u16string` are arrays
-- Input archives parse the whole stream from its current position up front; it does not have to be seekable
-- Malformed input, a value of the wrong type and an integer out of the range of its type throw `vide::Exception`
-- XML cannot store the NUL character: saving a string that holds one throws. `char` `'\0'` is an empty element
-- XML element names have no escaping, so `ar.nvp()` names have to be valid XML names: `"two words"` or `"1st"`
-  throw on save
+- Every value is a node, named by `ar.nvp()` or `value0`, `value1`, ... in its parent. A container is a JSON array
+  or an XML element with `size="dynamic"`, a minimal type a bare value
+- Named values load by name, in any order or not at all; unnamed ones in sequence
+- Floating point values are written in the shortest form that loads back exactly
+- `char` and `char8_t` strings are text, other character types numbers: `std::wstring` is an array
+- XML cannot store a NUL character, and `ar.nvp()` names have to be valid XML names: `"1st"` throws
+- Malformed input, a value of the wrong type or out of range throws `vide::Exception`
 
-Options are aggregates, give the ones to change:
+Options are aggregates:
 
 ```cpp
 vide::JSONOutputArchive json(os, {.indent_length = 2});
@@ -334,7 +315,7 @@ vide::XMLOutputArchive xml(os, {.indent = false, .type_attributes = true});
 
 | `JSONOutputArchive::Options` | Default | |
 |---|---|---|
-| `max_decimal_places` | all | Digits after the decimal point of floating point values, cut off beyond |
+| `max_decimal_places` | all | Digits after the decimal point of floating point values |
 | `indent_char` | `' '` | `' '`, `'\t'`, `'\n'` or `'\r'` |
 | `indent_length` | `4` | Indent characters per level; `0` still puts every value on its own line |
 
@@ -347,22 +328,16 @@ vide::XMLOutputArchive xml(os, {.indent = false, .type_attributes = true});
 
 ### Binary archives
 
-- Values are stored as their raw bytes, without names or a header; a container size is a `VIDE_SIZE_TYPE`
-- The data is only as portable as its types: `long` is 4 bytes on Windows and 8 on Linux. Prefer fixed width
-  types (`std::int64_t`, ...) in data that leaves the machine
-- Input archives read from the current position of the stream up to its end, measured by seeking: the stream
-  has to be seekable (a file or string stream, not a pipe). Several archives can follow each other in one stream
-- Open file streams with `std::ios::binary`; the archives work on the stream buffer directly and ignore the
-  state and formatting flags of the stream
+- Raw bytes, no names, no header; container sizes are `VIDE_SIZE_TYPE`
+- The data is as portable as its types: `long` is 4 bytes on Windows, 8 on Linux. Prefer `std::int64_t` and co.
+- Input streams have to be seekable; open files with `std::ios::binary`
 - Truncated input, a failed write and a `bool` byte other than `0` and `1` throw `vide::Exception`
 
-Portable binary stores every value big endian (network byte order), so little endian machines swap the bytes
-on both save and load. Floating point has to be IEEE 754.
+Portable binary stores big endian on every machine and needs IEEE 754 floating point.
 
 ## Supported types
 
-Arithmetic types, enums and C arrays work out of the box. Everything else needs its header; nothing
-is pulled in implicitly.
+Arithmetic types, enums and C arrays work out of the box, everything else needs its header.
 
 | Header in `vide/type/` | Types |
 |---|---|
@@ -380,9 +355,8 @@ is pulled in implicitly.
 
 ### Custom smart pointers
 
-A `vide::smart_ptr_traits` specialization (`vide/smart_ptr_traits.hpp`) is all a smart pointer needs: plain,
-polymorphic and sealed pointees, and shared objects, work as for the std pointers. A pointer that owns an object
-made by `new` adopts it:
+Specialize `vide::smart_ptr_traits` (`vide/smart_ptr_traits.hpp`), and the pointer works like the std ones,
+polymorphic and sealed pointees included. A pointer that owns an object made by `new` adopts it:
 
 ```cpp
 template <class T>
@@ -393,26 +367,18 @@ struct vide::smart_ptr_traits<my::intrusive_ptr<T>> {
 };
 ```
 
-A shared pointer with an owner of its own makes the object from a `vide::ObjectRecipe` (size, alignment, construct
-and destroy), keeps it as `stored_type`, the same for every `T`, and shares it as a pointer to `T`; see
-`vide/type/memory.hpp` for `std::shared_ptr`. The pointer itself is null when default constructed, converts to `bool`
-and reaches its object through `operator*`. A shared object cannot be referenced again through another pointer
-template.
+A pointer with an owner of its own, like `std::shared_ptr`, makes and shares the object instead; see
+`vide/smart_ptr_traits.hpp`.
 
 ## Validation and security
 
-vide treats input data as untrusted:
+vide treats input as untrusted:
 
-- Allocations are bounded by the size of the input, so a forged size cannot exhaust memory
-- Binary `bool` values other than `0` and `1` are rejected
-- Shared pointers are checked against the type they were first loaded as, polymorphic or not
+- Allocations are bounded by the input size: a forged size cannot exhaust memory
+- Shared pointers are checked against the type they were first loaded as
 - Containers with unique keys reject duplicate keys
-- Comparators, key equality and hash function objects can validate keys before insertion
-- A `std::u8string` has to be valid UTF-8 in every archive, checked on both save and load; `std::string` holds any bytes,
-  the `utf8` validator opts in to the same check
-- Enums can declare their valid values, checked on both save and load
-- Built-in validators check individual values, such as sizes, null pointers or empty containers
-- User defined validators can enforce any further rule of the data model
+- A binary `bool` has to be `0` or `1`, a `std::u8string` valid UTF-8
+- Enum domains, key validators and validators check the rest of the data model, on save and load
 
 ### Validators
 
@@ -435,12 +401,10 @@ template <class Archive> void serialize(Archive& ar) {
 | `indirect(v)` | `!var \|\| v(*var)` |
 | `indirect_maxsize(n)` | `!var \|\| var->size() <= n` |
 | `each(v)` | `v(item)` for every item |
-| `utf8` | `var` is valid UTF-8; for contiguous ranges of single byte characters: `std::string`, `std::vector<char>`, ... |
+| `utf8` | `var` is valid UTF-8; `std::string`, `std::vector<char>`, ... |
 
-Validators are available on every archive (`ar.notnull`) and in the `vide` namespace (`vide::notnull`).
-They run before saving and after loading, a failure throws `vide::Exception`.
-
-A custom validator is any callable taking the value that throws `vide::Exception` on failure:
+Validators are members of every archive (`ar.notnull`) and of the `vide` namespace (`vide::notnull`). They run
+before saving and after loading; a failure throws `vide::Exception`. A custom validator is a callable that throws:
 
 ```cpp
 struct is_odd {
@@ -457,8 +421,8 @@ ar.nvp("seed", seed, is_odd{});
 
 ### Key validation
 
-A `validate(key)` member on the comparator of an ordered container, or on the key equality or hash of an unordered
-one, checks every key before saving it and before inserting a loaded one. Map values are not checked.
+A `validate(key)` member on the comparator, key equality or hash of a container checks every key before saving
+it and before inserting a loaded one:
 
 ```cpp
 struct PortLess : std::less<int> {
@@ -468,14 +432,14 @@ struct PortLess : std::less<int> {
 	}
 };
 
-std::map<int, Service, PortLess> services; // A port 0 in the input throws before it enters the map
+std::map<int, Service, PortLess> services;
 
 static_assert(vide::key_validator<PortLess, int>); // <vide/concept.hpp>: a typo in validate() would skip it silently
 ```
 
 ### Enum domains
 
-An enum declares its valid values, checked on save and load, with an annotation:
+An annotation declares the valid values of an enum, checked on save and load:
 
 ```cpp
 #include <vide/enum.hpp>
@@ -495,17 +459,13 @@ template <>
 constexpr inline auto vide::enum_domain_of<lib::Color> = vide::end_value(lib::Color::count);
 ```
 
-An enum without a domain accepts its enumerators only, or any value if it has none
-(`enum class Handle : std::uint32_t {};`). `VIDE_STRICT_ENUM_DOMAIN=1` requires a domain on every serialized enum,
-`VIDE_RELAXED_ENUM_DOMAIN=1` makes enums without one unbounded.
-Binary archives can bulk copy unbounded enums.
-
-Including `vide/enum.hpp` is cheap.
+An enum without a domain accepts its enumerators, or any value if it has none (`enum class Handle : std::uint32_t {};`).
+`VIDE_STRICT_ENUM_DOMAIN=1` requires a domain on every serialized enum, `VIDE_RELAXED_ENUM_DOMAIN=1` accepts any value.
 
 ## Proxy archives
 
-A proxy wraps an archive and can intercept any type at any depth. Serializers see the proxy type, so
-they can also read context from it.
+A proxy wraps an archive and can intercept any type at any depth. Serializers see the proxy type, so they can
+read context from it too.
 
 ```cpp
 template <typename Ar>
@@ -525,14 +485,12 @@ RedactingProxy<vide::JSONOutputArchive> proxy(ar);
 proxy.nvp("login", login); // Every Password is written as "***"
 ```
 
-Pointers to registered polymorphic types fall back to the underlying archive, pointers into sealed hierarchies
-stay in the proxy. Deferred values fall back too: `serializeDeferments()` serializes them through the underlying
-archive, so a proxy that has to see them intercepts `vide::DeferredData<T>` on both sides and serializes the value
-in place. `finish()` and `reset(stream)` are called on the archive itself, proxies do not forward them. A proxy
-can opt out of validation with
-`static constexpr bool enforce_validation = false;`.
+- Pointers to registered polymorphic types and deferred values go to the underlying archive; pointers into sealed
+  hierarchies stay in the proxy. To see deferred values, intercept `vide::DeferredData<T>` and serialize in place
+- `finish()` and `reset(stream)` are called on the archive itself
+- `static constexpr bool enforce_validation = false;` turns validation off
 
-Besides values, `process_as` also sees the tags created by the archive API, so these can be intercepted too:
+The tags created by the archive API reach `process_as` too:
 
 | Tag | Created by | Members |
 |---|---|---|
@@ -543,12 +501,9 @@ Besides values, `process_as` also sees the tags created by the archive API, so t
 | `vide::MapItem<K, V>` | map serializers, one per entry | `key`, `value` |
 
 `T`, `S`, `K` and `V` are const or references as the direction needs: `SizeTag<size_type>` when saving,
-`SizeTag<size_type&>` when loading. Custom archives handle the same tags: JSON turns a `SizeTag` into an array.
+`SizeTag<size_type&>` when loading.
 
 ## Reflection
-
-> [!NOTE]
-> Reflection support is early and needs a compiler with C++26 static reflection.
 
 ```cpp
 #include <vide/type/reflection.hpp>
@@ -562,10 +517,9 @@ struct [[=vide::reflect]] Settings {
 };
 ```
 
-Public bases are serialized first, as `ar.base_class<B>(this)` (`virtual_base_class` for virtual ones) would;
-an empty base without a serializer is skipped, a non-public one is a compile error. Then every non-static data member
-is serialized by name. Validators attach as annotations. The annotation is not inherited: a derived class opts in on
-its own.
+Public bases come first, as `ar.base_class<B>(this)` would; empty bases without a serializer are skipped,
+non-public ones do not compile. Then every non-static data member, by name, with its validator annotations.
+Derived classes opt in on their own.
 
 ## Polymorphism
 
@@ -589,21 +543,17 @@ struct Circle : Shape {
 VIDE_REGISTER_TYPE(Circle)
 ```
 
-A `std::unique_ptr<Shape>` or `std::shared_ptr<Shape>` holding a `Circle` now round trips as a `Circle`.
-The casts come from the class hierarchy: any public base works, serialized through `base_class` or not. A base the
-object holds more than once (two non-virtual paths lead to it) cannot be restored to the right subobject; saving or
-loading through a pointer to it throws.
+A smart pointer to any public base of `Circle` now round trips it as a `Circle`. A base the object holds more than
+once is ambiguous: saving or loading through it throws.
 
-Archives store the type under its qualified name, inline namespaces included (`shapes::v2::Circle`). Template
-specializations, local types and types in unnamed namespaces have no such name and need one of their own:
-`VIDE_REGISTER_TYPE_WITH_NAME("circle", Circle)`, which also keeps the data stable across renames. Register after the
-archive headers: a type binds to the archives registered at that point. `VIDE_REGISTER_DYNAMIC_INIT` covers types
-in shared libraries.
+Types are stored by qualified name (`shapes::v2::Circle`). `VIDE_REGISTER_TYPE_WITH_NAME("circle", Circle)` gives one
+explicitly: template specializations, local types and types in unnamed namespaces need it, and it keeps the data
+stable across renames. Register after including the archive headers. `VIDE_REGISTER_DYNAMIC_INIT` covers shared
+libraries.
 
 ### Sealed hierarchies
 
-A sealed hierarchy is a polymorphic class hierarchy that lists every type its pointers may hold. Because of that,
-smart pointers to it serialize without registration and without a global registry.
+A sealed class lists every type its pointers may hold; they serialize without registration:
 
 ```cpp
 #include <vide/sealed.hpp>
@@ -616,28 +566,16 @@ struct [[=vide::sealed{^^Move, ^^Attack}]] Command {
 };
 ```
 
-- `std::unique_ptr<Command>`, `std::shared_ptr<Command>` or any [described](#custom-smart-pointers) custom smart
-  pointer serializes with the object's dynamic type, in every archive including proxies
-- A pointer to a class lower in the hierarchy works too, for example `std::unique_ptr<Move>`
-- No `VIDE_REGISTER_TYPE`, no startup instances, and no lookup by type name at runtime. Dispatch is a compile-time
-  loop over the list
-- Including `vide/sealed.hpp` costs almost nothing, so it can go on the declaration. Only the code that serializes
-  the pointers needs `vide/type/sealed.hpp`
-
-The annotated class is the root of the hierarchy: one annotation per hierarchy, listing every type its pointers may
-hold, nested ones included, and the root itself if objects of it are saved. A type is stored as its position in the
-list, a `vide::sealed_id_t` with 1 for the first and 0 for a null pointer, so the list only grows at its end. Saving a
-type outside the list throws; pointers to a class that is neither in the list nor above a type in it do not compile.
-
-A removed type leaves `^^void` in its place: `vide::sealed{^^Move, ^^void, ^^Attack}` keeps `Attack` at 3, and
-loading data saved at position 2 throws.
-
-Shared pointers store an object once, under a ref as for any other type; null is ref 0. Registered pointers share these
-refs: a `std::shared_ptr` to a registered base above `Command` may point to the same object.
+- The annotation goes on the root, once per hierarchy, listing every type nested ones included, and the root itself
+  if it is saved. Pointers to any class of the hierarchy work, through proxy archives too
+- `vide/sealed.hpp` holds the annotation only; the code serializing the pointers includes `vide/type/sealed.hpp`
+- A type is stored as its position, 1 for the first, 0 for null: append new types to the end. A removed one leaves
+  `^^void` behind (`vide::sealed{^^Move, ^^void, ^^Attack}`)
+- Saving a type outside the list throws
 
 ## Minimal serialization
 
-A minimal type is stored as one bare value: text archives write `"id": 5` instead of `"id": {"value0": 5}`.
+A minimal type is stored as one bare value: `"id": 5` instead of `"id": {"value0": 5}`.
 
 ```cpp
 struct Id {
@@ -649,8 +587,8 @@ struct Id {
 };
 ```
 
-`save_minimal` / `load_minimal` pairs cover asymmetric cases. A `vide::serializer<T>` specialization opts in
-with `static constexpr bool minimal = true;`:
+`save_minimal` / `load_minimal` cover asymmetric cases. A `vide::serializer<T>` specialization opts in with
+`static constexpr bool minimal = true;`:
 
 ```cpp
 template <>
@@ -665,8 +603,8 @@ struct vide::serializer<Id> {
 ```
 
 > [!IMPORTANT]
-> A minimal `serialize` must make **exactly one unnamed `ar(value)` call**. No node is opened for a minimal
-> type, so a second value, or a named one, ends up in the enclosing object and corrupts its layout.
+> A minimal `serialize` makes **exactly one unnamed `ar(value)` call**. A minimal type has no node of its own, so
+> anything more lands in the enclosing object.
 
 ## Configuration
 
@@ -677,87 +615,82 @@ Define these before including vide, or project wide.
 | `VIDE_SIZE_TYPE` | `std::uint32_t` | Type of stored container sizes |
 | `VIDE_POLYMORPHIC_ID_TYPE` | `std::uint16_t` | Type of stored polymorphic ids |
 | `VIDE_SEALED_ID_TYPE` | `std::uint8_t` | Type of stored sealed positions; bounds a sealed list to 255 types |
-| `VIDE_STRICT_ENUM_DOMAIN` | `0` | Enums without a domain fail to compile, instead of accepting their enumerators |
-| `VIDE_RELAXED_ENUM_DOMAIN` | `0` | Enums without a domain accept every value, instead of their enumerators |
-| `VIDE_DIAGNOSTIC_COLORS` | `0` | Highlight type names in vide's compile errors with ANSI colors; logs without ANSI support show the escapes as text |
-| `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER` | `8` | Reservation budget as a multiple of the input size; beyond it containers grow element wise |
+| `VIDE_SMART_PTR_MAX_SIZE` | 4 pointers | Largest trackable smart pointer, in bytes |
+| `VIDE_STRICT_ENUM_DOMAIN` | `0` | Enums without a domain do not compile |
+| `VIDE_RELAXED_ENUM_DOMAIN` | `0` | Enums without a domain accept any value |
+| `VIDE_DIAGNOSTIC_COLORS` | `0` | ANSI colored type names in compile errors |
+| `VIDE_RESERVE_MEMORY_BUDGET_MULTIPLIER` | `8` | Reservation budget, as a multiple of the input size |
 | `VIDE_XML_ROOT_TAG_NAME` | `"root"` | Root element of XML archives |
 | `VIDE_CLASS_VERSION_TAG_NAME` | `"vide_class_version"` | Name of stored class versions in text archives |
 | `VIDE_ARCHIVE_VERSION_TAG_NAME` | `"vide_archive_version"` | Name of the stored archive version in text archives |
 | `VIDE_FUNCTION_NAME_*` | `serialize`, `save`, ... | Names of the member serialization functions |
-| `VIDE_FORCE_INLINE` | always inline attribute | Applied to the archive plumbing, one stack frame less per value in debug builds; define it empty to turn it off |
+| `VIDE_FORCE_INLINE` | always inline | On the archive plumbing, for shallower debug stacks; empty turns it off |
 
-CMake options, all on by default when vide is the top level project:
-`VIDE_BUILD_TESTS`, `VIDE_BUILD_SANDBOX`, `VIDE_BUILD_DOC`, `VIDE_INSTALL`.
+CMake options, on by default when vide is the top level project: `VIDE_BUILD_TESTS`, `VIDE_BUILD_SANDBOX`,
+`VIDE_BUILD_DOC`, `VIDE_INSTALL`.
 
 ## Relation to cereal
 
-vide started as a fork of [USCiLab/cereal](https://github.com/USCiLab/cereal). It keeps cereal's overall
-model, and with it most of cereal's caveats, but it is **not compatible** with cereal: neither the API nor
-the data format. The new name makes that explicit.
+vide is a fork of [USCiLab/cereal](https://github.com/USCiLab/cereal). It keeps cereal's model and most of its
+caveats, but is **not compatible** with it, neither the API nor the data. Compared to cereal, vide:
 
-Compared to cereal, vide:
-
-- fixes a number of security vulnerabilities in deserialization
+- fixes several deserialization vulnerabilities
 - adds proxy archives, validators, enum domains and reflection
-- has a single serialization entry point (`vide::serializer<T>`) and a dependent name archive API (`ar.nvp(...)`)
-- compiles significantly faster
-- targets modern C++ only
+- has a single entry point (`vide::serializer<T>`) and a dependent name archive API (`ar.nvp(...)`)
+- compiles faster
 
-Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` (2026-07-24).
+Upstream fixes are ported by hand, up to cereal `22a1b369` (2026-07-24).
 
 ## Migration guide
 
 ### From cereal
 
-1. Rename: `cereal` namespace, `<cereal/...>` includes and `CEREAL_*` macros become `vide`, `<vide/...>` and `VIDE_*`.
-   Type headers live in `type/`, the std ones with an `std_` prefix: `types/vector.hpp` -> `type/std_vector.hpp`.
-2. Free `serialize` / `save` / `load` functions become `vide::serializer<T>` specializations.
-3. `ar(a, b, c)` becomes `ar(a)(b)(c)`; `CEREAL_NVP(x)` and `cereal::make_nvp("x", x)` become `ar.nvp("x", x)`.
-   `cereal::base_class<B>(this)` becomes `ar.template base_class<B>(this)`, `cereal::defer(x)` becomes `ar.defer(x)`.
-4. `CEREAL_CLASS_VERSION(T, n)` becomes `static constexpr std::uint32_t serialize_class_version = n;`.
-5. `load_and_construct` is gone; types are default constructed (`vide::access` can reach private constructors).
-6. Data written by cereal cannot be read by vide.
+1. `cereal` namespace, `<cereal/...>` includes and `CEREAL_*` macros become `vide`, `<vide/...>` and `VIDE_*`.
+   Type headers live in `type/`, the std ones with an `std_` prefix: `types/vector.hpp` -> `type/std_vector.hpp`
+2. Free `serialize` / `save` / `load` functions become `vide::serializer<T>` specializations
+3. `ar(a, b, c)` becomes `ar(a)(b)(c)`; `CEREAL_NVP(x)` and `cereal::make_nvp("x", x)` become `ar.nvp("x", x)`;
+   `cereal::base_class<B>(this)` becomes `ar.template base_class<B>(this)`, `cereal::defer(x)` becomes `ar.defer(x)`
+4. `CEREAL_CLASS_VERSION(T, n)` becomes `static constexpr std::uint32_t serialize_class_version = n;`
+5. `load_and_construct` is gone; types are default constructed (`vide::access` reaches private constructors)
+6. vide cannot read data written by cereal
 
 ### From vide 3.x
 
-- `#include <vide/archives/json.hpp>` becomes `#include <vide/archive/json.hpp>`, the same for every archive header;
-  `vide/types/` becomes `vide/type/`
+- `vide/archives/` becomes `vide/archive/`, `vide/types/` becomes `vide/type/`
 - Free serialization functions become `vide::serializer<T>` specializations
-- `VIDE_CLASS_VERSION` becomes `serialize_class_version`; versioned serializers without one no longer store a version, so their data has to be re-saved
-- Code using polymorphic pointers or `VIDE_REGISTER_TYPE` includes `vide/type/polymorphic.hpp` explicitly
-- `VIDE_REGISTER_TYPE_WITH_NAME(T, "name")` becomes `VIDE_REGISTER_TYPE_WITH_NAME("name", T)`; `VIDE_REGISTER_POLYMORPHIC_RELATION` is gone
+- `VIDE_CLASS_VERSION` becomes `serialize_class_version`; versioned serializers without one no longer store a
+  version, re-save their data
+- Code using polymorphic pointers or `VIDE_REGISTER_TYPE` includes `vide/type/polymorphic.hpp`
+- `VIDE_REGISTER_TYPE_WITH_NAME(T, "name")` becomes `VIDE_REGISTER_TYPE_WITH_NAME("name", T)`;
+  drop `VIDE_REGISTER_POLYMORPHIC_RELATION`
 - A custom smart pointer serializer becomes a [`vide::smart_ptr_traits`](#custom-smart-pointers) specialization
-- Custom text archives provide public `setNextName`, `startNode` and `finishNode`
 - `ar(vide::make_nvp("x", x))` and `ar(VIDE_NVP(x))` become `ar.nvp("x", x)`
 - `ar(vide::base_class<B>(this))` becomes `ar.template base_class<B>(this)`, the same for `virtual_base_class`
 - `ar(vide::defer(x))` becomes `ar.defer(x)`; `ar(vide::binary_data(p, n * sizeof(T)))` becomes `ar.binary_data(p, n)`
-- Archives drop the `IgnoreNVP` flag, proxy archives the `ignores_nvp` trait; `is_binary_archive` replaces it
-- `using serialize_enable_reflection = void;` becomes `[[=vide::reflect]]` on the class; reflected classes now serialize their bases too, which changes their data
-- The portable binary archives take no options; their data is always big endian and has no leading byte order marker.
-  Data saved big endian by 3.x loads after skipping its first byte (`stream.ignore(1)`), unless it holds C arrays;
-  other data has to be re-saved
-- `saveBinary(data, bytes)` and `loadBinary(data, bytes)` of the binary archives become `ar.binary_data(data, size)`
+- `saveBinary(data, bytes)` / `loadBinary(data, bytes)` become `ar.binary_data(data, size)`
+- `IgnoreNVP` and `ignores_nvp` become `is_binary_archive`
+- Custom text archives provide public `setNextName`, `startNode` and `finishNode`; custom binary input archives
+  rename `maximumBinaryReadSize()` to `unread_bytes()`
+- `using serialize_enable_reflection = void;` becomes `[[=vide::reflect]]` on the class; reflected classes with
+  bases change their data
+- Portable binary takes no options and drops its byte order marker. Big endian 3.x data loads after
+  `stream.ignore(1)` unless it holds C arrays; other data has to be re-saved
 - JSON and XML options are aggregates: `JSONOutputArchive::Options(2, IndentChar::space, 2)` becomes
   `{.max_decimal_places = 2, .indent_length = 2}`, `Options::NoIndent()` becomes `{.indent_length = 0}`,
-  `XMLOutputArchive::Options().indent(false).outputType(true)` becomes `{.indent = false, .type_attributes = true}`.
-  XML `precision` now defaults to `0`, the shortest exact form; `sizeAttributes` is `size_attributes`
-- `saveBinaryValue` and `loadBinaryValue` of the text archives are gone; store binary data as a string of your
-  own encoding. Data they wrote is a base64 string, `vide/external/base64.hpp` decodes it
-- Custom binary input archives rename `maximumBinaryReadSize()` to `unread_bytes()`
-- `ar.template safe_to_reserve<T>(size)` becomes `ar.template claim_reserve_budget<T>(size)`
+  `XMLOutputArchive::Options().indent(false).outputType(true)` becomes `{.indent = false, .type_attributes = true}`
+- `saveBinaryValue` / `loadBinaryValue` of the text archives are gone; the base64 strings they wrote decode with
+  `vide/external/base64.hpp`
+- `ar.template safe_to_reserve<T>(size)` becomes `ar.template claim_reserve_budget<T>(size)`; `ranged(v)` becomes `each(v)`
 - Enum domain enumerators become annotations: `enum class E { a, b, serialize_end_value }` becomes
-  `enum class E { a, b, count [[=vide::end_value]] }` or `enum class [[=vide::enumerators]] E { a, b }`, the same for
-  `serialize_max_value` and `serialize_unbounded` (`[[=vide::unbounded]]` on the enum); the
-  `serialize_enum_*` free functions become `vide::enum_domain_of<E>` specializations.
-  `VIDE_STRICT_ENUM_VALUE_SET` becomes `VIDE_STRICT_ENUM_DOMAIN`
-- The `ranged(v)` validator becomes `each(v)`
-- Enums without a domain accept their enumerators only; annotate bit flag enums with `[[=vide::unbounded]]`, or
-  define `VIDE_RELAXED_ENUM_DOMAIN=1` to accept every value as before
+  `enum class E { a, b, count [[=vide::end_value]] }` or `enum class [[=vide::enumerators]] E { a, b }`, the same
+  for `serialize_max_value` and `serialize_unbounded` (`[[=vide::unbounded]]` on the enum). The `serialize_enum_*`
+  functions become `vide::enum_domain_of<E>` specializations, `VIDE_STRICT_ENUM_VALUE_SET` is `VIDE_STRICT_ENUM_DOMAIN`
+- Enums without a domain accept their enumerators only: annotate bit flags with `[[=vide::unbounded]]`, or define
+  `VIDE_RELAXED_ENUM_DOMAIN=1`
 
 ## Roadmap
 
-- Detailed error reports with serialization stack and archive position, also for validation
+- Error reports with the serialization stack and archive position, also for validation
 - Visitor / foreach algorithms over serializable types
 - Scoped versions: `ar.scope_version(...)`, a version for a part of the archive
 
@@ -765,130 +698,96 @@ Relevant upstream fixes are ported by hand; synced with cereal up to `22a1b369` 
 
 ### 4.0.0 (experimental)
 
-- Breaking: `vide::serializer<T>` is the only serialization entry point; free `serialize`, `save`, `load` and `*_minimal` functions are no longer used. Member functions work as before
-- Breaking: Remove `VIDE_CLASS_VERSION`; `serialize_class_version` on the type or on its `vide::serializer<T>` is the only class version
-- Breaking: Versioned serializers without `serialize_class_version` no longer store a version, which changes their data
-- Breaking: The archive headers move from `vide/archives/` to `vide/archive/`
-- Breaking: The type headers move from `vide/types/` to `vide/type/`
-- Breaking: `vide.hpp` and the archive headers no longer include `type/polymorphic.hpp`
-- Breaking: Map serialization covers the std and boost map types only, not every type with a `mapped_type`
-- Breaking: The `ranged(v)` validator is renamed to `each(v)`
-- Breaking: Text archives provide public `setNextName`, `startNode` and `finishNode`; `nvp()` names values through `setNextName`
-- Breaking: In text archives the name of a deferred value or of an already serialized virtual base no longer lands on the next unnamed value
-- Breaking: Remove the `THREAD_SAFE` option
-- Breaking: Every header requires static reflection (`-freflection`), not only `type/reflection.hpp`
-- Breaking: Enum value sets are called enum domains; `VIDE_STRICT_ENUM_VALUE_SET` is renamed to `VIDE_STRICT_ENUM_DOMAIN`
-- Breaking: Enum domains are annotations: `[[=vide::unbounded]]`, `[[=vide::end_value(N)]]` and `[[=vide::max_value(N)]]` on the enum or bare `[[=vide::end_value]]` / `[[=vide::max_value]]` on an enumerator replace the `serialize_unbounded`, `serialize_end_value` and `serialize_max_value` enumerators
-- Breaking: Specializations of `vide::enum_domain_of` replace the `serialize_enum_unbounded`, `serialize_enum_end_value`, `serialize_enum_max_value` and `serialize_enum_verify` free functions; `vide::valid_if(predicate)` replaces `serialize_enum_verify`
-- Breaking: An enum without a domain accepts its enumerators only, or any value if it has none; `VIDE_RELAXED_ENUM_DOMAIN` accepts any value as before
-- Breaking: Remove `vide::NameValuePair`, `vide::make_nvp`, `VIDE_NVP` and `vide/nvp.hpp`; `ar.nvp("name", value)` names values
-- Breaking: Remove the `IgnoreNVP` archive flag and the `ignores_nvp` archive trait
-- Breaking: Remove `vide::defer`, `vide::binary_data`, `vide::make_size_tag` and `vide::make_map_item`; `ar.defer(value)` and `ar.binary_data(data, size)` replace the first two
-- Breaking: Rename `vide::base_class` and `vide::virtual_base_class` to `vide::BaseClass` and `vide::VirtualBaseClass`; `ar.base_class<B>(this)` and `ar.virtual_base_class<B>(this)` are unchanged
-- Breaking: `vide::BinaryData` is templated on the element size instead of the pointer type and holds an element count instead of a byte count
-- Breaking: `[[=vide::reflect]]` on the class replaces `using serialize_enable_reflection = void` for reflection based serialization, and derived classes no longer inherit it
-- Breaking: `vide::util::type_name<T>` replaces `vide::util::demangledName<T>()`
-- Breaking: Remove `VIDE_REGISTER_POLYMORPHIC_RELATION`; a registered type converts to its public bases without `base_class` calls or relations
-- Breaking: Custom smart pointers specialize `vide::smart_ptr_traits` instead of providing their own serializers, for polymorphic and non-polymorphic pointees alike, and load registered polymorphic types whatever their owner; `vide::SmartPtrTag`, `vide::detail::PolymorphicCasters` and `getBindingMapOutput` are removed
-- Breaking: `VIDE_REGISTER_TYPE` stores the qualified name of the type instead of the macro argument as written, which changes the data of types registered through an alias, without full qualification or inside an inline namespace
-- Breaking: Template specializations, local types and types in unnamed namespaces need `VIDE_REGISTER_TYPE_WITH_NAME`
-- Breaking: `VIDE_REGISTER_TYPE_WITH_NAME(Name, Type)` takes the name first, so the type may contain commas
-- Breaking: `VIDE_REGISTER_TYPE` is a compile error for a type without virtual functions, before any archive is registered, or when no registered archive can serialize the type; it used to fail when saving or loading
-- Breaking: Loading a `std::unique_ptr<T, D>` with a deleter other than `std::default_delete<T>` is a compile error; the object came from `new` and was released through `D`
-- Breaking fix: Reflection based serialization includes public base classes, which changes the data of reflected classes with bases; a non-public base is a compile error
-- Breaking fix: Saving or loading a polymorphic pointer through a base the object holds more than once throws; loading bound it to the first such base, whichever one was saved
-- Breaking fix: Portable binary keeps the element order of C arrays saved in the non-native byte order; v3 stored them reversed, so such data loads reversed
-- Breaking: Portable binary always stores big endian (network byte order) and drops the leading byte order marker, which changes its data
-- Breaking: Remove the `Options` of the portable binary archives
-- Breaking: Remove `saveBinary` and `loadBinary` from the binary archives; `ar.binary_data(data, size)` replaces them
-- Breaking: Rename `maximumBinaryReadSize()` of the binary input archives to `unread_bytes()`
-- Breaking: The options of `JSONOutputArchive` and `XMLOutputArchive` are aggregates for designated initializers; `JSONOutputArchive::Options::NoIndent()`, `IndentChar` and the XML option setters are removed
-- Breaking: XML writes floating point values in their shortest exact form instead of 17 significant digits, which changes its data; the data of earlier versions still loads
-- Breaking: Remove `saveBinaryValue` and `loadBinaryValue` from the JSON and XML archives
-- Breaking: Remove `std::nullptr_t` support from the JSON and XML archives, no other archive had it
-- Breaking: XML archives throw on saving a name that is not a valid XML name (`"1st"`, `"two words"`) instead of writing an invalid document; a name with whitespace did not even load back
-- Breaking: Text archive internals (`saveValue`, `loadValue`, `writeName`, `makeArray`, `loadSize`, `getNodeName`, ...) are private; custom proxies and archives use the archive API
-- Breaking: Rename the `vide::arithmetic` concept to `vide::Arithmetic`
-- Breaking: Rename `ar.safe_to_reserve<T>()` to `ar.claim_reserve_budget<T>()`: it spends the budget it returns
-- Breaking: `std::stack`, `std::queue` and a `std::priority_queue` with an empty comparator (`std::less`, ...) store their underlying container without a node of their own, which changes their JSON and XML data
-- Breaking: `std::u8string` is text in JSON and XML instead of an array of numbers, which changes its JSON and XML data
-- Add: Saving or loading a `std::u8string` that is not valid UTF-8 throws, in every archive
-- Add: `utf8` validator for `std::string` and other ranges of single byte characters
-- Add: Key validation: a `validate(key)` member on the comparator, key equality or hash of a set or map checks its keys on save and before inserting them on load; `vide::key_validator` checks that a function object qualifies
-- Breaking: `type/std_queue.hpp` no longer includes `type/functional.hpp`
-- Add: `ar.defer(value)` and `ar.binary_data(data, size)`
-- Add: Opt-in archive version: `ar.archive_version(n)` stores one version for the whole archive, `ar.archive_version()` reads it in any serializer
-- Add: `ar.finish()` completes an archive and throws on errors the destructor has to swallow
-- Add: `ar.reset(stream)` starts an archive over on the same or another stream, reusing its memory for the next document
-- Add: Sealed hierarchies: `[[=vide::sealed{^^Move, ^^Attack}]]` on a polymorphic class lists the types its pointers may hold, which then serialize without registration, stored by position, through proxy archives too
-- Add: `VIDE_SEALED_ID_TYPE`, defaults to `std::uint8_t`
-- Improve: A smart pointer to a polymorphic or sealed type names the missing `vide/type/polymorphic.hpp` or `vide/type/sealed.hpp` in its compile error
-- Add: `[[=vide::enumerators]]` enum domain, the declared enumerators only
-- Add: `vide/enum.hpp` declares the enum domains alone, cheap to include next to an annotated enum
-- Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
+- Breaking: `vide::serializer<T>` is the only entry point; free `serialize`, `save`, `load` and `*_minimal` functions are ignored
+- Breaking: Archive headers move to `vide/archive/`, type headers to `vide/type/`
+- Breaking: Every header requires static reflection (`-freflection`)
+- Breaking: `vide.hpp` and the archives no longer include `type/polymorphic.hpp`, `type/std_queue.hpp` no longer `type/functional.hpp`
+- Breaking: Remove `VIDE_CLASS_VERSION`, use `serialize_class_version`
+- Breaking: Remove `vide::NameValuePair`, `make_nvp`, `VIDE_NVP` and `vide/nvp.hpp`, use `ar.nvp("name", value)`
+- Breaking: Remove `vide::defer`, `binary_data`, `make_size_tag` and `make_map_item`, use `ar.defer(value)` and `ar.binary_data(data, size)`
+- Breaking: Remove the `IgnoreNVP` archive flag, the `ignores_nvp` trait and the `THREAD_SAFE` option
+- Breaking: Rename the tags `vide::base_class` and `virtual_base_class` to `vide::BaseClass` and `VirtualBaseClass`
+- Breaking: `vide::BinaryData` is templated on the element size and counts elements
+- Breaking: Rename `ranged(v)` to `each(v)`, `vide::arithmetic` to `vide::Arithmetic`, `safe_to_reserve<T>()` to `claim_reserve_budget<T>()`, `vide::util::demangledName<T>()` to `vide::util::type_name<T>`
+- Breaking: Map serialization covers the std and boost maps only, not every type with a `mapped_type`
+- Breaking: Enum value sets become enum domains: annotations or `vide::enum_domain_of` specializations; `VIDE_STRICT_ENUM_DOMAIN` replaces `VIDE_STRICT_ENUM_VALUE_SET`
+- Breaking: Enums without a domain accept their enumerators only; `VIDE_RELAXED_ENUM_DOMAIN=1` accepts any value
+- Breaking: `[[=vide::reflect]]` replaces `using serialize_enable_reflection = void` and is not inherited
+- Breaking: Custom smart pointers specialize `vide::smart_ptr_traits` instead of writing serializers; `vide::SmartPtrTag` is removed
+- Breaking: Remove `VIDE_REGISTER_POLYMORPHIC_RELATION`; registered types convert to their public bases on their own
+- Breaking: `VIDE_REGISTER_TYPE_WITH_NAME` takes the name first; template specializations, local types and types in unnamed namespaces need it
+- Breaking: Misused `VIDE_REGISTER_TYPE` is a compile error: a type without virtual functions, before any archive, or that no archive can serialize
+- Breaking: Loading a `std::unique_ptr<T, D>` with a non-default deleter is a compile error
+- Breaking: A polymorphic pointer through a base the object holds more than once throws
+- Breaking: Text archives make `setNextName`, `startNode` and `finishNode` public, the other internals private
+- Breaking: JSON and XML options are aggregates for designated initializers
+- Breaking: Remove `saveBinaryValue` / `loadBinaryValue` from the text archives, `saveBinary` / `loadBinary` from the binary ones
+- Breaking: Remove `std::nullptr_t` support from JSON and XML
+- Breaking: XML throws on saving an invalid XML name
+- Breaking: Rename `maximumBinaryReadSize()` of binary input archives to `unread_bytes()`
+- Breaking: Remove the options of portable binary
+- Data: Versioned serializers without `serialize_class_version` store no version
+- Data: `VIDE_REGISTER_TYPE` stores the qualified name of the type, not the macro argument as written
+- Data: Reflected classes serialize their public bases
+- Data: Portable binary is always big endian, without a byte order marker; C arrays no longer come out reversed
+- Data: XML writes floating point values in the shortest exact form; older data still loads
+- Data: In JSON and XML, `std::stack`, `std::queue` and `std::priority_queue` (empty comparator) have no node of their own
+- Data: In JSON and XML, `std::u8string` is text
+- Data: In text archives the name of a deferred value or a repeated virtual base no longer lands on the next unnamed value
+- Add: `ar.archive_version(n)`, one opt-in version for the whole archive
+- Add: `ar.finish()` and `ar.reset(stream)`
+- Add: Sealed hierarchies, `[[=vide::sealed{^^Move, ^^Attack}]]`: pointers serialize without registration; `VIDE_SEALED_ID_TYPE`
+- Add: Key validation through a `validate(key)` member on comparators, key equality and hashes; `vide::key_validator`
+- Add: `utf8` validator; `std::u8string` has to be valid UTF-8
+- Add: `[[=vide::enumerators]]` enum domain; `vide/enum.hpp` with the domain annotations only
 - Add: `static constexpr bool minimal = true` for `vide::serializer<T>` specializations
+- Add: Reflection based serialization of bit-fields
+- Add: `std::flat_map`, `flat_multimap`, `flat_set`, `flat_multiset`, `inplace_vector`, `expected`, `unexpected`, `filesystem::path`, comparator and `std::hash` serializers
 - Add: boost `flat_multiset` serializer
-- Add: `std::flat_map`, `std::flat_multimap`, `std::flat_set` and `std::flat_multiset` serializers
-- Add: `std::inplace_vector` serializer; loading more elements than its capacity throws
-- Add: `std::expected` serializer, `std::expected<void, E>` included
-- Add: `std::unexpected` serializer, stored as its bare error
-- Add: `std::filesystem::path` serializer, stored as its generic format UTF-8 string; a path that is not valid UTF-8 throws
-- Add: `std::equal_to`, `std::not_equal_to`, `std::compare_three_way`, `std::ranges` comparison and `std::hash` serializers; they store nothing
-- Add: Reflection based serialization of bit-fields; a loaded value too wide for its bit-field throws
-- Add: `VIDE_FORCE_INLINE`, always inlining the archive plumbing in debug builds too; define it empty to turn it off
-- Add: `vide/archive/fwd.hpp` with forward declarations of every archive
-- Improve: Faster compilation of serializer lookup and polymorphic registration
-- Improve: Shallower call stacks, easier to step through in a debugger
-- Improve: Faster portable binary on little endian machines
-- Improve: A missing serializer or an incomplete type is a single compile error that names the type and the archive
-- Improve: Serializing an enum known only from an opaque declaration (`enum class E;`) is a compile error instead of skipping its domain validation
-- Improve: Serializing a `std::unique_ptr<T[]>` is a compile error that names the type
-- Improve: Loading a `std::bitset` throws on data with a set bit past its size or a bit string of another length
-- Improve: The load errors of `std::bitset` and `std::variant` name the sizes involved: the bitset size, the bit string length, the stored index and the alternative count
-- Improve: Loading a boost `flat_set` or `flat_multiset` reserves its memory up front
-- Improve: Compile errors name the types involved for clashing member serializers, clashing or (strict mode) missing enum domains, raw pointers and smart pointers over `VIDE_SMART_PTR_MAX_SIZE`
-- Add: `VIDE_DIAGNOSTIC_COLORS=1` colors the type names in compile errors
-- Improve: Exception messages name types without their default template arguments: `std::vector<int>` instead of `std::vector<int, std::allocator<int> >`
-- Fix: `ar.each()` is available on output archives
-- Fix: `each(v)`, `indirect(v)` and `indirect_maxsize(n)` compile as reflection annotations
+- Add: `vide/archive/fwd.hpp`
+- Add: `VIDE_FORCE_INLINE` and `VIDE_DIAGNOSTIC_COLORS`
+- Add: A polymorphic type registered under a name another type has throws
+- Improve: Faster compilation, shallower call stacks, faster portable binary on little endian
+- Improve: Misuse is a single compile error naming the types: missing serializer, incomplete type, clashing serializers, enum domains, raw pointers, `std::unique_ptr<T[]>`, missing polymorphic or sealed header
+- Improve: Exception messages name types without default template arguments, bitset and variant load errors the sizes
+- Improve: Proxy archives can intercept container sizes (`vide::SizeTag`)
+- Improve: A loaded `std::shared_ptr` shares one allocation with its control block
+- Improve: Loading a `std::bitset` rejects set bits past its size and bit strings of another length
+- Improve: Boost `flat_set` and `flat_multiset` reserve up front
+- Improve: JSON input reads unseekable streams and parses iteratively
+- Improve: Faster text archive output; a failed JSON write throws
+- Improve: An XML output archive left by an exception writes nothing
+- Fix: `ar.each()` on output archives; `each`, `indirect` and `indirect_maxsize` as reflection annotations
 - Fix: `notnull` on a `std::optional` checks the optional, not its value
-- Add: Saving or loading a polymorphic type throws when another type is registered under the same name
-- Fix: A shared pointer load that threw (unknown polymorphic type name, ...) failed an assertion in debug builds
-- Fix: A polymorphic smart pointer keeps its previous value when loading it throws
-- Fix: Objects loaded through a `std::shared_ptr` to a polymorphic base connect their `enable_shared_from_this`
-- Improve: A loaded `std::shared_ptr` object shares one allocation with its control block
-- Fix: Loading a `std::list` past the reserve budget appended to the elements it held instead of replacing them
-- Fix: Archives with `enforce_validation = false` still ran the validators passed to `ar(value, ...)` and `ar.nvp(...)`
-- Fix: A `std::bitset` saved by a text archive where `unsigned long` is 64 bits wide failed to load where it is 32 bits wide
-- Fix: A shared pointer save that threw failed an assertion in debug builds
-- Fix: Saving a container with more elements than `VIDE_SIZE_TYPE` holds throws instead of storing a truncated size
-- Fix: Loading a `std::vector<bool>` reserved only an eighth of the memory it needs up front
-- Fix: With a 64 bit `VIDE_SIZE_TYPE`, or in 32 bit builds, a forged container size could get past the allocation bounds
-- Fix: `std::forward_list` did not compile with a 64 bit `VIDE_SIZE_TYPE`
-- Fix: Possible hash collision between registered class versions
-- Fix: `long long` and `unsigned long long` JSON deserialization on Linux
-- Fix: The XML input archive crashed on input with fewer elements than the loaded types expect; it throws instead
-- Fix: Text archives silently truncated an integer outside the range of its type (`300` loaded into an `std::int8_t` as `44`); it throws instead
-- Fix: The XML input archive accepted trailing characters after a number (`12abc` as `12`) and loaded an invalid bool as `false`; both throw
-- Fix: JSON reports parse errors with their offset; malformed input and values of the wrong type threw RapidJSON assertion failures or were not detected
-- Fix: JSON strings with a NUL character loaded cut at it; XML throws on saving them instead of cutting them
-- Fix: XML stored `long double` with double precision
-- Fix: XML number formatting depended on the global locale
-- Fix: `std::wstring`, `std::u16string`, `std::u32string`, `wchar_t`, `char8_t`, `char16_t` and `char32_t` did not compile with the XML archives, wide strings neither with JSON
+- Fix: Reflection dropped validator annotations constrained to the member type
+- Fix: `enforce_validation = false` still ran the validators passed to `ar()` and `ar.nvp()`
+- Fix: Assertion failures in debug builds when a shared pointer save or load threw
+- Fix: A polymorphic smart pointer keeps its value when loading it throws
+- Fix: `enable_shared_from_this` of objects loaded through a polymorphic `std::shared_ptr`
+- Fix: Loading a `std::list` past the reserve budget appended to its old elements
+- Fix: `std::vector<bool>` reserved an eighth of the memory it needs
+- Fix: A container larger than `VIDE_SIZE_TYPE` saved a truncated size; it throws
+- Fix: Forged container sizes could get past the allocation bounds with a 64 bit `VIDE_SIZE_TYPE` or in 32 bit builds
+- Fix: `std::forward_list` with a 64 bit `VIDE_SIZE_TYPE`
+- Fix: `std::bitset` text data from a 64 bit `unsigned long` platform failed to load on a 32 bit one
+- Fix: Possible hash collision between class versions
+- Fix: `long long` JSON loading on Linux
+- Fix: Text archives truncated out of range integers (`300` into an `std::int8_t` as `44`); they throw
+- Fix: JSON assertion failures and undetected errors on malformed input; parse errors report their offset
+- Fix: XML crashed on input with too few elements, accepted `12abc` as `12` and invalid bools as `false`
+- Fix: JSON strings cut at a NUL character; XML throws on them
+- Fix: XML `long double` precision and locale dependent numbers
+- Fix: Wide strings and `wchar_t`, `char8_t`, `char16_t`, `char32_t` in XML, wide strings in JSON
 - Fix: An empty JSON output archive wrote nothing instead of `{}`
-- Fix: In JSON the name given to an array element landed on the next unnamed value after the array
-- Fix: A second `serializeDeferments()` serialized the values deferred before the first one again
-- Improve: An XML output archive left by an exception writes nothing instead of an incomplete document that loads
-- Improve: The JSON input archive reads from unseekable streams, and parses iteratively, so deeply nested input cannot overflow the stack
-- Improve: Text archives write through the stream buffer, without a sentry per character; a failed JSON write throws
+- Fix: In JSON the name of an array element landed on the next unnamed value
+- Fix: A second `serializeDeferments()` serialized earlier deferred values again
+- Fix: Proxy archives preferred their forwarding `process_as` over a derived proxy's overload for const types
+- Fix: `type/std_queue.hpp` missed the serializer of the default container of `std::priority_queue`
 - Fix: Linux build
-- Fix: Proxy archives preferring their forwarding `process_as` over a derived proxy's overload for a const type
-- Fix: `type/std_queue.hpp` missing the serializer of `std::priority_queue`'s default container
-- Fix: Reflection based serialization dropping validator annotations constrained to the member type, like one that accepts ranges only
-- Build: `CMAKE_COLOR_DIAGNOSTICS` replaces `VIDE_FORCE_COLORED_OUTPUT`, `CMAKE_LINKER_TYPE` replaces `VIDE_ALTERNATIVE_LINKER`
-- Build: `VIDE_SKIP_PERFORMANCE_COMPARISON` becomes the opt-in `VIDE_BUILD_PERFORMANCE_COMPARISON`; new opt-in `VIDE_BUILD_PORTABILITY_TEST`
-- Build: Package files install to `share/cmake/vide`; the default build type is only set when vide is the top level project
-- Build: New `VIDE_COVERAGE` option; the `update-doc` target is removed
+- Build: `CMAKE_COLOR_DIAGNOSTICS` and `CMAKE_LINKER_TYPE` replace `VIDE_FORCE_COLORED_OUTPUT` and `VIDE_ALTERNATIVE_LINKER`
+- Build: Opt-in `VIDE_BUILD_PERFORMANCE_COMPARISON` replaces `VIDE_SKIP_PERFORMANCE_COMPARISON`; new opt-in `VIDE_BUILD_PORTABILITY_TEST`, `VIDE_COVERAGE`
+- Build: Package files install to `share/cmake/vide`; the default build type is set only for top level builds
+- Build: Remove the `update-doc` target
 
 ### 3.1.0
 
@@ -966,5 +865,4 @@ See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## License
 
-vide is licensed under the [BSD 3-Clause license](LICENSE). Bundled third-party code keeps its own license
-(see `include/vide/external`).
+BSD 3-Clause, see [LICENSE](LICENSE). Bundled third-party code in `include/vide/external` keeps its own license.
